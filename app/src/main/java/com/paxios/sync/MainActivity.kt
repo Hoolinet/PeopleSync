@@ -1084,17 +1084,21 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
             textSize = size.height * 0.72f
         }
         val baseline = size.height * 0.82f
-        canvas.drawText("HOOLI", size.width * 0.12f, baseline, paint)
         val logoStart = size.width * 0.12f
-        val letterLWidth = paint.measureText("L")
-        val dotCenterX = logoStart + paint.measureText("HOO") + letterLWidth * 0.5f
+        val wordSize = paint.textSize
+        val lBounds = android.graphics.Rect()
+        paint.getTextBounds("L", 0, 1, lBounds)
+        val dotCenterX = logoStart + paint.measureText("HOO") + paint.measureText("L") * 0.5f
+        val dotRadius = wordSize * 0.205f
+        val dotCenterY = baseline + lBounds.top - dotRadius * 1.28f
+        canvas.drawText("HOOLI", logoStart, baseline, paint)
         paint.textSize = size.height * 0.27f
         canvas.save()
         canvas.rotate(-38f, size.width * 0.12f, size.height * 0.27f)
         canvas.drawText("DEV", size.width * 0.005f, size.height * 0.30f, paint)
         canvas.restore()
         paint.color = android.graphics.Color.rgb(245, 91, 0)
-        canvas.drawCircle(dotCenterX, size.height * 0.12f, size.height * 0.15f, paint)
+        canvas.drawCircle(dotCenterX, dotCenterY, dotRadius, paint)
     }
 }
 
