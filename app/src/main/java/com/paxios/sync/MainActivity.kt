@@ -23,6 +23,12 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -522,7 +528,7 @@ private fun PeopleSyncScreen(
                 }
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
-                        .verticalScroll(contentScrollState)
+                        .verticalScroll(contentScrollState, flingBehavior = androidx.compose.foundation.gestures.ScrollableDefaults.flingBehavior())
                         .padding(horizontal = 18.dp)
                 ) {
                 Spacer(Modifier.height(16.dp))
@@ -696,7 +702,7 @@ private fun PeopleSyncScreen(
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = uiCard)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text("Автоматическая синхронизация", color = uiNavy, fontWeight = FontWeight.SemiBold)
                         Text("People Sync проверит номера в телефонной книге, сравнит их с контактами Telegram и перенесёт доступные даты рождения в соответствующие контакты.", color = uiMuted, fontSize = 13.sp)
@@ -855,8 +861,8 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                             filteredBirthdays.forEach { person ->
                                 val next = nextBirthdayDate(person.date)
                                 val isToday = next == LocalDate.now()
-                                val cardColor = if (isToday) Color(0xFFE7F5E9) else Color(0xFFF7F9FC)
-                                val textColor = if (isToday) Color(0xFF23643A) else uiNavy
+                                val cardColor = if (isToday) { if (darkTheme) Color(0xFF203D36) else Color(0xFFE7F5E9) } else { if (darkTheme) Color(0xFF1B2A40) else Color(0xFFF7F9FC) }
+                                val textColor = if (isToday && !darkTheme) Color(0xFF23643A) else uiNavy
                                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = cardColor)) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -996,46 +1002,61 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = uiMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
                 }
             }
+            val menuInteraction = remember { MutableInteractionSource() }
+            val menuPressed by menuInteraction.collectIsPressedAsState()
+            val menuAlpha by animateFloatAsState(if (menuPressed) 1f else 0.16f, label = "menuAlpha")
+            val menuOffset by animateDpAsState(if (menuPressed) 0.dp else if (menuSide == "left") (-18).dp else 18.dp, label = "menuOffset")
             Box(Modifier.align(if (menuSide == "right") androidx.compose.ui.Alignment.CenterEnd else androidx.compose.ui.Alignment.CenterStart)) {
                 Surface(
                     modifier = Modifier
+                        .offset(x = menuOffset)
                         .width(66.dp)
                         .height(138.dp)
-                        .alpha(if (contentScrollState.isScrollInProgress) 0.14f else 1f)
-                        .clickable(enabled = !contentScrollState.isScrollInProgress) { menuExpanded = !menuExpanded },
+                        .alpha(menuAlpha)
+                        .clickable(interactionSource = menuInteraction, indication = null) { menuExpanded = true },
                     color = uiBlue,
                     shape = if (menuSide == "right") RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp),
-                    shadowElevation = 12.dp,
-                    tonalElevation = 4.dp
+                    shadowElevation = if (menuPressed) 12.dp else 0.dp,
+                    tonalElevation = 0.dp
                 ) {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(start = 7.dp, end = 5.dp),
                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Default.Menu,
-                            contentDescription = "Открыть меню",
-                            tint = Color.White,
-                            modifier = Modifier.size(30.dp)
-                        )
+                        Icon(imageVector = androidx.compose.material.icons.Icons.Default.Menu, contentDescription = "Открыть меню", tint = Color.White, modifier = Modifier.size(30.dp))
                         Spacer(Modifier.height(7.dp))
                         Text("МЕНЮ", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Spacer(Modifier.height(5.dp))
-                        Icon(
-                            imageVector = androidx.compose.material.icons.Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.9f),
-                            modifier = Modifier.size(19.dp)
-                        )
+                        Icon(imageVector = androidx.compose.material.icons.Icons.Default.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(19.dp))
                     }
                 }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(text = { Text("Синхронизация") }, onClick = { activePage = "sync"; menuExpanded = false })
-                    DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
-                    DropdownMenuItem(text = { Text("Инструкция") }, onClick = { activePage = "guide"; menuExpanded = false })
-                    DropdownMenuItem(text = { Text("Настройки") }, onClick = { activePage = "settings"; menuExpanded = false })
-                    DropdownMenuItem(text = { Text("О приложении") }, onClick = { activePage = "about"; menuExpanded = false })
+            }
+            if (menuExpanded) {
+                ModalBottomSheet(
+                    onDismissRequest = { menuExpanded = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = uiCard,
+                    contentColor = uiNavy
+                ) {
+                    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
+                        Text("МЕНЮ", color = uiMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                        listOf(
+                            "Синхронизация" to "sync",
+                            "Ближайшие дни рождения" to "birthdays",
+                            "Инструкция" to "guide",
+                            "Настройки" to "settings",
+                            "О приложении" to "about"
+                        ).forEach { (label, page) ->
+                            TextButton(
+                                onClick = { activePage = page; menuExpanded = false },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
+                            ) {
+                                Text(label, color = uiNavy, fontSize = 17.sp, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
                 }
             }
             }
@@ -1054,14 +1075,15 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
         }
         val baseline = size.height * 0.82f
         canvas.drawText("HOOLI", size.width * 0.12f, baseline, paint)
+        val logoStart = size.width * 0.12f
+        val letterLWidth = paint.measureText("L")
+        val dotCenterX = logoStart + paint.measureText("HOO") + letterLWidth * 0.5f
         paint.textSize = size.height * 0.27f
         canvas.save()
         canvas.rotate(-38f, size.width * 0.12f, size.height * 0.27f)
         canvas.drawText("DEV", size.width * 0.005f, size.height * 0.30f, paint)
         canvas.restore()
         paint.color = android.graphics.Color.rgb(245, 91, 0)
-        val logoStart = size.width * 0.12f
-        val dotCenterX = logoStart + paint.measureText("HOOL") + paint.measureText("I") * 0.5f
         canvas.drawCircle(dotCenterX, size.height * 0.12f, size.height * 0.15f, paint)
     }
 }
