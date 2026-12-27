@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.5.2"
+        versionCode = 19
+        versionName = "0.5.5"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
@@ -21,7 +21,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     buildTypes {
         getByName("debug") {
-            isMinifyEnabled = true
+            isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
