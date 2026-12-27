@@ -826,73 +826,86 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         }
                         .sortedBy { nextBirthdayDate(it.date) }
 
-                    Column(Modifier.fillMaxSize()) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = uiCard)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text("Ближайшие дни рождения", color = uiNavy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                Text("Всего именинников: ${phoneBirthdays.size}", color = uiBlue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
-                                Spacer(Modifier.height(8.dp))
-                                Text("Список автоматически загружается из телефонной книги и обновляется при изменении контактов.", color = uiMuted, fontSize = 12.sp)
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                                    Text("Разрешите доступ к контактам на вкладке «Синхронизация».", color = uiMuted)
-                                } else if (phoneBirthdays.isEmpty()) {
-                                    Text("В телефонной книге пока нет сохранённых дат рождения.", color = uiMuted)
-                                }
-                                OutlinedTextField(
-                                    value = birthdaySearch,
-                                    onValueChange = { birthdaySearch = it },
-                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(28.dp),
-                                    placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
-                                    leadingIcon = { Text("⌕", color = uiBlue, fontSize = 24.sp) },
-                                    trailingIcon = {
-                                        if (birthdaySearch.isNotBlank()) {
-                                            TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
-                                        }
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 16.dp)
+                    ) {
+                        item(key = "birthday_intro") {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = uiCard)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    Text("Ближайшие дни рождения", color = uiNavy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                    Text("Всего именинников: ${phoneBirthdays.size}", color = uiBlue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Список автоматически загружается из телефонной книги и обновляется при изменении контактов.", color = uiMuted, fontSize = 12.sp)
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                                        Text("Разрешите доступ к контактам на вкладке «Синхронизация».", color = uiMuted)
+                                    } else if (phoneBirthdays.isEmpty()) {
+                                        Text("В телефонной книге пока нет сохранённых дат рождения.", color = uiMuted)
                                     }
-                                )
-                                if (query.isNotBlank()) {
-                                    Text("Найдено: ${filteredBirthdays.size}", color = uiBlue, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                                 }
                             }
                         }
-
-                        if (filteredBirthdays.isEmpty() && phoneBirthdays.isNotEmpty()) {
-                            Text("По вашему запросу ничего не найдено.", color = uiMuted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-                        }
-                        androidx.compose.foundation.lazy.LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
-                        ) {
-                            items(filteredBirthdays.size) { index ->
-                                val person = filteredBirthdays[index]
-                                val next = nextBirthdayDate(person.date)
-                                val isToday = next == LocalDate.now()
-                                val cardColor = if (isToday) { if (darkTheme) Color(0xFF203D36) else Color(0xFFE7F5E9) } else { if (darkTheme) Color(0xFF1B2A40) else Color(0xFFF7F9FC) }
-                                val textColor = if (isToday && !darkTheme) Color(0xFF23643A) else uiNavy
-                                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = cardColor)) {
-                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                            Text(person.name, color = textColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                            if (isToday) Surface(color = Color(0xFF2E7D32), shape = MaterialTheme.shapes.small) {
-                                                Text("Сегодня", color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        stickyHeader(key = "birthday_search") {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = uiBackground
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
+                                    OutlinedTextField(
+                                        value = birthdaySearch,
+                                        onValueChange = { birthdaySearch = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(28.dp),
+                                        placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
+                                        leadingIcon = { Text("⌕", color = uiBlue, fontSize = 24.sp) },
+                                        trailingIcon = {
+                                            if (birthdaySearch.isNotBlank()) {
+                                                TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
                                             }
                                         }
-                                        if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
-                                        Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
-                                        if (isToday) {
-                                            Spacer(Modifier.height(8.dp))
-                                            Button(onClick = { greetingPerson = person }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))) { Text("Поздравить") }
+                                    )
+                                }
+                            }
+                        }
+                        if (query.isNotBlank()) {
+                            item(key = "birthday_search_count") {
+                                Text("Найдено: ${filteredBirthdays.size}", color = uiBlue, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                        if (filteredBirthdays.isEmpty() && phoneBirthdays.isNotEmpty()) {
+                            item(key = "birthday_no_results") {
+                                Text("По вашему запросу ничего не найдено.", color = uiMuted, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+                            }
+                        }
+                        items(filteredBirthdays.size, key = { index -> filteredBirthdays[index].phone + "_" + filteredBirthdays[index].date.toString() }) { index ->
+                            val person = filteredBirthdays[index]
+                            val next = nextBirthdayDate(person.date)
+                            val isToday = next == LocalDate.now()
+                            val cardColor = if (isToday) { if (darkTheme) Color(0xFF203D36) else Color(0xFFE7F5E9) } else { if (darkTheme) Color(0xFF1B2A40) else Color(0xFFF7F9FC) }
+                            val textColor = if (isToday && !darkTheme) Color(0xFF23643A) else uiNavy
+                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = cardColor)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                        Text(person.name, color = textColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        if (isToday) Surface(color = Color(0xFF2E7D32), shape = MaterialTheme.shapes.small) {
+                                            Text("Сегодня", color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                         }
+                                    }
+                                    if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
+                                    Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                    if (isToday) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Button(onClick = { greetingPerson = person }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))) { Text("Поздравить") }
                                     }
                                 }
                             }
                         }
                     }
+                }
                 if (showCalendarChanges) {
                     AlertDialog(
                         onDismissRequest = { showCalendarChanges = false },
