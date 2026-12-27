@@ -259,6 +259,7 @@ private fun PeopleSyncScreen(
     var birthdaysImported by remember { mutableStateOf(false) }
     var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
+    var scanPaused by remember { mutableStateOf(false) }
     var scanProgress by remember { mutableIntStateOf(0) }
     var scanStartedAt by remember { mutableLongStateOf(0L) }
     var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
@@ -314,6 +315,7 @@ private fun PeopleSyncScreen(
     fun performTelegramScan() {
         if (!telegramManager.isAuthorized()) { telegramStatus = "Сначала подключите Telegram."; return }
         scanning = true
+        scanPaused = false
         scanStartedAt = System.currentTimeMillis()
         scanProgress = 0
         scanProgressText = "Подготовка…"
@@ -321,8 +323,13 @@ private fun PeopleSyncScreen(
         telegramManager.scanPhonebook(onResult = { found, message ->
             mainHandler.post {
                 scanning = false
-                scanProgress = 100
-                scanProgressText = "Готово"
+                scanPaused = message.contains("временно ограничил частоту", true)
+                if (scanPaused) {
+                    scanProgressText = "Пауза: Telegram ограничил частоту запросов."
+                } else {
+                    scanProgress = 100
+                    scanProgressText = "Готово"
+                }
                 status = message
                 pendingBirthdays = found
                 birthdaysImported = false
@@ -451,11 +458,11 @@ private fun PeopleSyncScreen(
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (scanning) "Сканирование · $scanProgress%" else "Сканировать и синхронизировать")
                         }
-                        if (scanning) {
+                        if (scanning || scanPaused) {
                             val checkedMatch = Regex("Проверено (\\d+) из (\\d+)").find(scanProgressText)
                             val checkedNow = checkedMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
                             val checkedTotal = checkedMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
-                            val pausedNow = scanProgressText.contains("Пауза", true) || scanProgressText.contains("снизить частоту", true)
+                            val pausedNow = scanPaused || scanProgressText.contains("Пауза", true) || scanProgressText.contains("снизить частоту", true)
                             val scanElapsed = (System.currentTimeMillis() - scanStartedAt).coerceAtLeast(1L)
                             val scanEta = if (pausedNow) "Ожидаем разрешения Telegram — время ожидания неизвестно"
                                 else if (scanProgress > 0) "Осталось примерно " + formatDuration(scanElapsed * (100 - scanProgress) / scanProgress)
@@ -463,7 +470,7 @@ private fun PeopleSyncScreen(
                             Text("Сканирование контактов…", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             BlueSegmentedProgressBar(progress = scanProgress, animated = !pausedNow, modifier = Modifier.padding(top = 10.dp))
                             Text(if (checkedNow != null && checkedTotal != null) "Проверено $checkedNow из $checkedTotal · $scanProgress%" else "$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                            Text(if (pausedNow) scanEta else scanEta, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                            Text(scanEta, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                         }
                         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                         if (report.isNotBlank()) Text(report, color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
