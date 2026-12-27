@@ -260,6 +260,7 @@ private fun PeopleSyncScreen(
     var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var scanProgress by remember { mutableIntStateOf(0) }
+    var scanStartedAt by remember { mutableLongStateOf(0L) }
     var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableIntStateOf(0) }
@@ -313,6 +314,7 @@ private fun PeopleSyncScreen(
     fun performTelegramScan() {
         if (!telegramManager.isAuthorized()) { telegramStatus = "Сначала подключите Telegram."; return }
         scanning = true
+        scanStartedAt = System.currentTimeMillis()
         scanProgress = 0
         scanProgressText = "Подготовка…"
         status = "Сканируем телефонную книгу и ищем совпадения в Telegram…"
@@ -450,9 +452,18 @@ private fun PeopleSyncScreen(
                             Text(if (scanning) "Сканирование · $scanProgress%" else "Сканировать и синхронизировать")
                         }
                         if (scanning) {
+                            val checkedMatch = Regex("Проверено (\\d+) из (\\d+)").find(scanProgressText)
+                            val checkedNow = checkedMatch?.groupValues?.getOrNull(1)?.toIntOrNull()
+                            val checkedTotal = checkedMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
+                            val pausedNow = scanProgressText.contains("Пауза", true) || scanProgressText.contains("снизить частоту", true)
+                            val scanElapsed = (System.currentTimeMillis() - scanStartedAt).coerceAtLeast(1L)
+                            val scanEta = if (pausedNow) "Ожидаем разрешения Telegram — время ожидания неизвестно"
+                                else if (scanProgress > 0) "Осталось примерно " + formatDuration(scanElapsed * (100 - scanProgress) / scanProgress)
+                                else "Рассчитываем время…"
                             Text("Сканирование контактов…", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            BlueSegmentedProgressBar(progress = scanProgress, animated = true, modifier = Modifier.padding(top = 10.dp))
-                            Text("$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            BlueSegmentedProgressBar(progress = scanProgress, animated = !pausedNow, modifier = Modifier.padding(top = 10.dp))
+                            Text(if (checkedNow != null && checkedTotal != null) "Проверено $checkedNow из $checkedTotal · $scanProgress%" else "$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text(if (pausedNow) scanEta else scanEta, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                         }
                         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                         if (report.isNotBlank()) Text(report, color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
@@ -498,22 +509,22 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             Text("Как начать работу с People Sync", color = Muted, fontSize = 13.sp)
                             Spacer(Modifier.height(16.dp))
                             Text("1. Подключите Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("На вкладке «Синхронизация» укажите номер телефона в международном формате и нажмите «Подключить Telegram». Введите код подтверждения, а при запросе — пароль двухэтапной проверки. Если включено «Запомнить меня», приложение сохранит данные сессии на этом телефоне. Коды и пароли авторизации приложение не сохраняет.", color = Muted, fontSize = 13.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("2. Разрешите доступ к контактам", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Для поиска совпадений приложение попросит разрешение читать телефонную книгу. Разрешение на запись нужно, чтобы добавить найденные дни рождения в карточки контактов.", color = Muted, fontSize = 13.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("3. Запустите сканирование", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Нажмите «Сканировать и синхронизировать». People Sync сравнит международные номера телефонов из вашей книги с доступными контактами Telegram. Во время проверки отображаются этап и прогресс. По завершении вы увидите количество найденных дат.", color = Muted, fontSize = 13.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("4. Перенесите даты рождения", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Найденные даты не записываются автоматически. Проверьте результат и нажмите «Перенести даты». Уже существующие даты рождения не перезаписываются, а неоднозначные совпадения пропускаются.", color = Muted, fontSize = 13.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("5. Создайте напоминания — по желанию", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("После переноса можно отдельно согласиться на создание ежегодных событий в календаре. Потребуется разрешение на календарь. Событие создаётся на день рождения с 09:00 до 10:00 и напоминанием в момент события. Можно выбрать «Не сейчас».", color = Muted, fontSize = 13.sp)
-                            Spacer(Modifier.height(14.dp))
-                            Text("6. Посмотрите ближайшие дни рождения", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Откройте меню → «Ближайшие дни рождения». Дни рождения, выпадающие на сегодня, выделяются зелёным. Кнопка «Поздравить» открывает варианты связи: Telegram, WhatsApp, MAX, СМС и звонок. Сообщение не отправляется и звонок не совершается без вашего действия.", color = Muted, fontSize = 13.sp)
+                            Text("Введите номер в международном формате, нажмите «Подключить Telegram» и подтвердите вход кодом. При необходимости введите пароль двухэтапной проверки.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("2. Запустите проверку", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Разрешите доступ к контактам и нажмите «Сканировать и синхронизировать». People Sync сопоставит номера телефонной книги с контактами Telegram. Во время сканирования показываются процент, число проверенных контактов и примерное оставшееся время.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("3. Перенесите найденные даты", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Посмотрите количество найденных дней рождения и нажмите «Перенести даты». Прогресс покажет, сколько дат обработано и сколько осталось. Уже сохранённые даты не перезаписываются; неоднозначные совпадения пропускаются.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("4. При желании создайте напоминания", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Нажмите «Создать напоминания в календаре» и разрешите доступ к календарю. Будут созданы ежегодные события на день рождения с напоминанием в день события.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("5. Откройте список дней рождения", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("В меню выберите «Ближайшие дни рождения». Здесь отображаются даты из телефонной книги; для сегодняшних именинников доступна кнопка «Поздравить» с вариантами связи.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("Результат работы", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Доступные даты из Telegram добавляются в соответствующие карточки контактов, а по вашему согласию — ещё и в календарь. Скрытые настройками приватности данные получить нельзя. Приложение не отправляет сообщения и не совершает звонки автоматически.", color = Muted, fontSize = 13.sp)
                             Spacer(Modifier.height(14.dp))
                             Text("Важно знать", color = Navy, fontWeight = FontWeight.SemiBold)
                             Text("• Telegram может скрывать номера и даты рождения настройками приватности — такие данные приложение получить не сможет.\n• Наличие номера в WhatsApp и MAX автоматически достоверно проверить нельзя.\n• Для MAX номер копируется в буфер обмена, после чего контакт можно найти вручную.\n• Если отключить «Запомнить меня», сохранённые данные входа будут очищены.", color = Muted, fontSize = 13.sp)
