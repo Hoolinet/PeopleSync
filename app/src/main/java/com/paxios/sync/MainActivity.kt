@@ -340,6 +340,8 @@ private fun PeopleSyncScreen(
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var calendarChanges by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     val calendarPendingPrefs = remember { context.getSharedPreferences("people_sync_calendar_pending", android.content.Context.MODE_PRIVATE) }
+    val birthdaySnapshotPrefs = remember { context.getSharedPreferences("people_sync_birthday_snapshot", android.content.Context.MODE_PRIVATE) }
+
     var pendingCalendarChanges by remember {
         mutableStateOf(run {
             val array = runCatching { JSONArray(calendarPendingPrefs.getString("items", "[]")) }.getOrDefault(JSONArray())
@@ -385,46 +387,70 @@ private fun PeopleSyncScreen(
     }
     val latestPhoneBirthdays by rememberUpdatedState(phoneBirthdays)
     val latestImporting by rememberUpdatedState(importing)
+
+    fun refreshBirthdaysAndDetectChanges() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
+        val refreshed = loadPhoneBirthdays()
+        val snapshot = birthdaySnapshotPrefs.getString("snapshot", null)
+        if (snapshot == null) {
+            val initial = JSONArray()
+            refreshed.forEach { item ->
+                initial.put(JSONObject().put("key", birthdayIdentity(item)).put("date", item.date.toString()))
+            }
+            birthdaySnapshotPrefs.edit().putString("snapshot", initial.toString()).apply()
+        } else if (!latestImporting) {
+            val previous = runCatching { JSONArray(snapshot) }.getOrDefault(JSONArray())
+            val oldDates = mutableMapOf<String, String>()
+            for (i in 0 until previous.length()) {
+                val row = previous.optJSONObject(i) ?: continue
+                oldDates[row.optString("key")] = row.optString("date")
+            }
+            val changed = refreshed.filter { item ->
+                val key = birthdayIdentity(item)
+                val oldDate = oldDates[key]
+                oldDate != null && runCatching { LocalDate.parse(oldDate) }.getOrNull()?.let { old ->
+                    old.monthValue != item.date.monthValue || old.dayOfMonth != item.date.dayOfMonth
+                } == true
+            }
+            if (changed.isNotEmpty()) {
+                calendarChanges = changed
+                val merged = pendingCalendarChanges.filterNot { old -> changed.any { birthdayIdentity(it) == birthdayIdentity(old) } } + changed
+                pendingCalendarChanges = merged
+                val array = JSONArray()
+                merged.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
+                calendarPendingPrefs.edit().putString("items", array.toString()).apply()
+                showCalendarChanges = true
+            }
+            val updated = JSONArray()
+            refreshed.forEach { item ->
+                updated.put(JSONObject().put("key", birthdayIdentity(item)).put("date", item.date.toString()))
+            }
+            birthdaySnapshotPrefs.edit().putString("snapshot", updated.toString()).apply()
+        }
+        phoneBirthdays = refreshed
+    }
     DisposableEffect(context, hasReadContactsPermission) {
         val observer = if (hasReadContactsPermission) object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean) {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                    val refreshed = loadPhoneBirthdays()
-                    if (!latestImporting && latestPhoneBirthdays.isNotEmpty()) {
-                        val oldByKey = latestPhoneBirthdays.associateBy { if (it.phone.isNotBlank()) it.phone.filter { c -> c.isDigit() } else normalize(it.name) }
-                        val changed = refreshed.filter { item ->
-                            val key = if (item.phone.isNotBlank()) item.phone.filter { c -> c.isDigit() } else normalize(item.name)
-                            val old = oldByKey[key]
-                            old == null || old.date.monthValue != item.date.monthValue || old.date.dayOfMonth != item.date.dayOfMonth
-                        }
-                        if (changed.isNotEmpty()) {
-                            calendarChanges = changed
-                            val merged = (pendingCalendarChanges.filterNot { old -> changed.any { birthdayIdentity(it) == birthdayIdentity(old) } } + changed)
-                            pendingCalendarChanges = merged
-                            val array = JSONArray()
-                            merged.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
-                            calendarPendingPrefs.edit().putString("items", array.toString()).apply()
-                            showCalendarChanges = true
-                        }
-                    }
-                    phoneBirthdays = refreshed
-                }
+                mainHandler.removeCallbacksAndMessages(null)
+                mainHandler.postDelayed({ refreshBirthdaysAndDetectChanges() }, 350L)
             }
         } else null
-        // Android throws SecurityException when an observer is registered
-        // before READ_CONTACTS has been granted. Register only after permission.
+        // Contact providers may notify either the aggregate Contacts URI or individual Data rows.
         observer?.let {
+            context.contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, it)
             context.contentResolver.registerContentObserver(ContactsContract.Data.CONTENT_URI, true, it)
         }
         onDispose {
-            observer?.let { context.contentResolver.unregisterContentObserver(it) }
+            observer?.let {
+                context.contentResolver.unregisterContentObserver(it)
+                mainHandler.removeCallbacksAndMessages(null)
+            }
         }
     }
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
-    }
+    LaunchedEffect(Unit) { refreshBirthdaysAndDetectChanges() }
     LaunchedEffect(activePage) {
-        if (activePage == "birthdays" && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
+        if (activePage == "birthdays") refreshBirthdaysAndDetectChanges()
     }
     // Do not initialize TDLib during Activity startup. Its native library can
     // terminate the process on some devices when restoring a saved session.
