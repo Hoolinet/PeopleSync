@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,7 +43,9 @@ class MainActivity : ComponentActivity() {
             PeopleSyncScreen(
                 importCsv = ::readCsv,
                 sync = ::syncBirthdays,
-                hasPermissions = ::hasPermissions
+                hasPermissions = ::hasPermissions,
+                loadCredentials = { TelegramCredentialsStore.load(this) },
+                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) }
             )
         }
     }
@@ -177,7 +180,9 @@ private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Rege
 private fun PeopleSyncScreen(
     importCsv: (Uri) -> List<Birthday>,
     sync: (List<Birthday>) -> String,
-    hasPermissions: () -> Boolean
+    hasPermissions: () -> Boolean,
+    loadCredentials: () -> Pair<String, String>?,
+    saveCredentials: (String, String) -> Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val entries = remember { mutableStateListOf<Birthday>() }
@@ -186,6 +191,10 @@ private fun PeopleSyncScreen(
     var month by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Добавьте даты вручную или загрузите таблицу CSV.") }
     var report by remember { mutableStateOf("") }
+    val savedCredentials = remember { loadCredentials() }
+    var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
+    var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
+    var credentialsStatus by remember { mutableStateOf(if (savedCredentials != null) "Ключи сохранены на этом устройстве." else "Введите ключи Telegram, полученные на my.telegram.org.") }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.all { it } && entries.isNotEmpty()) report = sync(entries.toList())
@@ -207,6 +216,29 @@ private fun PeopleSyncScreen(
                 Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                 Text("Телефонная книга · Календарь", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(16.dp))
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Подключение Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
+                        Text("Ключи API хранятся локально в зашифрованном виде. Не отправляйте их в чат и не публикуйте.", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(value = apiId, onValueChange = { apiId = it.filter(Char::isDigit).take(12) },
+                            label = { Text("api_id") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(value = apiHash, onValueChange = { apiHash = it.trim().take(128) },
+                            label = { Text("api_hash") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = {
+                            credentialsStatus = when {
+                                apiId.isBlank() || apiHash.length < 20 -> "Проверьте api_id и api_hash."
+                                saveCredentials(apiId, apiHash) -> "Ключи надёжно сохранены на этом устройстве."
+                                else -> "Не удалось сохранить ключи. Проверьте доступность защищённого хранилища."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить ключи на телефоне") }
+                        Text(credentialsStatus, color = Muted, fontSize = 11.sp)
+                        Text("Подключение к аккаунту Telegram появится в следующем этапе обновления.", color = Muted, fontSize = 11.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Загрузка таблицы", color = Navy, fontWeight = FontWeight.SemiBold)
