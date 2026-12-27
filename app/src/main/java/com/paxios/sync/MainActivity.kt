@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -164,23 +164,24 @@ class MainActivity : ComponentActivity() {
         }
         var date = LocalDate.of(LocalDate.now().year, birthday.date.monthValue, birthday.date.dayOfMonth)
         if (date.isBefore(LocalDate.now())) date = date.plusYears(1)
-        val start = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val end = date.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        val zone = ZoneId.systemDefault()
+        val start = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calendarId)
             put(CalendarContract.Events.TITLE, "День рождения: ${birthday.name}")
             put(CalendarContract.Events.DESCRIPTION, marker)
             put(CalendarContract.Events.DTSTART, start)
             put(CalendarContract.Events.DTEND, end)
-            put(CalendarContract.Events.ALL_DAY, 1)
-            put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+            put(CalendarContract.Events.ALL_DAY, 0)
+            put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
             put(CalendarContract.Events.RRULE, "FREQ=YEARLY")
         }
         val eventUri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return false
         val eventId = eventUri.lastPathSegment?.toLongOrNull() ?: return false
         contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
             put(CalendarContract.Reminders.EVENT_ID, eventId)
-            put(CalendarContract.Reminders.MINUTES, 1440)
+            put(CalendarContract.Reminders.MINUTES, 0)
             put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
         })
         return true
@@ -266,7 +267,7 @@ private fun PeopleSyncScreen(
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.READ_CALENDAR] == true && result[Manifest.permission.WRITE_CALENDAR] == true) {
-            report = sync(pendingBirthdays, true) + " Напоминания добавлены в календарь."
+            report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."
             calendarOfferVisible = false
         } else status = "Для создания напоминаний нужно разрешить доступ к календарю."
     }
