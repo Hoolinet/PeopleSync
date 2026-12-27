@@ -81,11 +81,7 @@ class MainActivity : ComponentActivity() {
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 val raw = cursor.getString(dateCol).orEmpty()
-                val match = Regex("(?:[0-9]{4}-)?--?([0-9]{1,2})-([0-9]{1,2})").find(raw)
-                    ?: Regex("[0-9]{4}-([0-9]{1,2})-([0-9]{1,2})").find(raw) ?: continue
-                val month = match.groupValues[1].toIntOrNull() ?: continue
-                val day = match.groupValues[2].toIntOrNull() ?: continue
-                val date = try { LocalDate.of(2000, month, day) } catch (_: Exception) { continue }
+                val date = parseBirthdayDate(raw) ?: continue
                 var name = "Контакт"
                 contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.DISPLAY_NAME), "${ContactsContract.Contacts._ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
                 var phone = ""
@@ -227,6 +223,68 @@ class MainActivity : ComponentActivity() {
         })
         return true
     }
+}
+
+/**
+ * Reads common birthday representations from Android contacts and imported sources.
+ * Ambiguous numeric dates follow the device locale (for example, 3/11 is 3 November
+ * in day-first locales and March 11 in month-first locales).
+ */
+private fun parseBirthdayDate(rawValue: String): LocalDate? {
+    val raw = rawValue.trim()
+    if (raw.isEmpty()) return null
+
+    fun valid(month: Int, day: Int): LocalDate? =
+        try { LocalDate.of(2000, month, day) } catch (_: Exception) { null }
+
+    // Android's canonical birthday format: --MM-DD; ISO full date: YYYY-MM-DD.
+    Regex("^--?(\\d{1,2})-(\\d{1,2})$").matchEntire(raw)?.let {
+        return valid(it.groupValues[1].toInt(), it.groupValues[2].toInt())
+    }
+    Regex("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})$").matchEntire(raw)?.let {
+        return valid(it.groupValues[2].toInt(), it.groupValues[3].toInt())
+    }
+
+    val locale = Locale.getDefault()
+    val country = locale.country.uppercase(Locale.ROOT)
+    val monthFirst = country in setOf("US", "PH", "BZ", "FM", "PW")
+    val firstIsDay = !monthFirst
+
+    // Numeric dates: 3/11, 03.11, 11-03-1990, 1990/11/03, etc.
+    val numeric = Regex("^(\\d{1,4})[./\\-](\\d{1,2})(?:[./\\-](\\d{1,4}))?$").matchEntire(raw)
+    if (numeric != null) {
+        val a = numeric.groupValues[1].toIntOrNull() ?: return null
+        val b = numeric.groupValues[2].toIntOrNull() ?: return null
+        val c = numeric.groupValues[3].toIntOrNull()
+        if (a >= 1000) return valid(b, c ?: return null)
+        if (c != null) return if (firstIsDay) valid(c, a) else valid(a, c)
+        return if (firstIsDay) valid(b, a) else valid(a, b)
+    }
+
+    // Month names in the device language, Russian, and English.
+    val textLocales = listOf(locale, Locale("ru"), Locale.ENGLISH).distinct()
+    val patterns = listOf("d MMMM", "d MMMM yyyy", "d MMM", "d MMM yyyy", "MMMM d", "MMMM d yyyy", "MMM d", "MMM d yyyy")
+    for (textLocale in textLocales) {
+        for (pattern in patterns) {
+            try {
+                val formatter = DateTimeFormatter.ofPattern(pattern, textLocale)
+                    .withResolverStyle(java.time.format.ResolverStyle.SMART)
+                val parsed = if (!pattern.contains("yyyy")) {
+                    java.time.format.DateTimeFormatterBuilder()
+                        .parseCaseInsensitive()
+                        .appendPattern(pattern)
+                        .parseDefaulting(java.time.temporal.ChronoField.YEAR, 2000)
+                        .toFormatter(textLocale)
+                        .withResolverStyle(java.time.format.ResolverStyle.SMART)
+                        .parse(raw, LocalDate::from)
+                } else {
+                    LocalDate.parse(raw, formatter)
+                }
+                return valid(parsed.monthValue, parsed.dayOfMonth)
+            } catch (_: Exception) { /* try the next supported representation */ }
+        }
+    }
+    return null
 }
 
 private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
