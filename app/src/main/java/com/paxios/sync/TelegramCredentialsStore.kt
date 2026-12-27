@@ -17,6 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
 object TelegramCredentialsStore {
     private const val PREFS = "people_sync_secure"
     private const val VALUE = "telegram_credentials"
+    private const val DB_KEY_VALUE = "tdlib_database_key"
     private const val KEY_ALIAS = "people_sync_telegram_credentials_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_LENGTH = 12
@@ -54,6 +55,32 @@ object TelegramCredentialsStore {
         decoded.substring(0, separator) to decoded.substring(separator + 1)
     } catch (_: Exception) {
         null
+    }
+
+
+    fun getOrCreateDatabaseKey(context: Context): ByteArray {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.getString(DB_KEY_VALUE, null)
+        if (saved != null) {
+            try {
+                val packed = Base64.decode(saved, Base64.NO_WRAP)
+                val buffer = ByteBuffer.wrap(packed)
+                val iv = ByteArray(IV_LENGTH).also { buffer.get(it) }
+                val ciphertext = ByteArray(buffer.remaining()).also { buffer.get(it) }
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+                return cipher.doFinal(ciphertext)
+            } catch (_: Exception) {
+                prefs.edit().remove(DB_KEY_VALUE).commit()
+            }
+        }
+        val fresh = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(fresh)
+        val packed = ByteBuffer.allocate(cipher.iv.size + encrypted.size).put(cipher.iv).put(encrypted).array()
+        check(prefs.edit().putString(DB_KEY_VALUE, Base64.encodeToString(packed, Base64.NO_WRAP)).commit())
+        return fresh
     }
 
     fun clear(context: Context) {
