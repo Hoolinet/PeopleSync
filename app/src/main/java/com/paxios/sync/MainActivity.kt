@@ -3,7 +3,6 @@ package com.paxios.sync
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,7 +11,6 @@ import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,8 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
@@ -45,7 +41,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             PeopleSyncScreen(
-                importCsv = ::readCsv,
                 sync = ::syncBirthdays,
                 hasPermissions = ::hasPermissions,
                 loadCredentials = { TelegramCredentialsStore.load(this) },
@@ -61,27 +56,6 @@ class MainActivity : ComponentActivity() {
             permissions.add(Manifest.permission.WRITE_CALENDAR)
         }
         return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
-    }
-
-    private fun readCsv(uri: Uri): List<Birthday> {
-        val text = contentResolver.openInputStream(uri)?.use {
-            BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
-        } ?: return emptyList()
-        return text.lineSequence().drop(1).mapNotNull { line ->
-            val cells = line.trim().split(',')
-            if (cells.size < 2) return@mapNotNull null
-            val name = cells[0].trim().trim('"')
-            val rawDate = cells[1].trim().trim('"').replace('-', '.').replace('/', '.')
-            val parts = rawDate.split('.')
-            try {
-                val date = when (parts.size) {
-                    2 -> LocalDate.of(2000, parts[1].toInt(), parts[0].toInt())
-                    3 -> LocalDate.of(parts[2].toInt(), parts[1].toInt(), parts[0].toInt())
-                    else -> null
-                } ?: return@mapNotNull null
-                if (name.isBlank()) null else Birthday(name, date, cells.getOrNull(2)?.trim().orEmpty())
-            } catch (_: Exception) { null }
-        }.distinctBy { "${normalize(it.name)}-${it.date.monthValue}-${it.date.dayOfMonth}" }.toList()
     }
 
     private fun syncBirthdays(entries: List<Birthday>, createCalendar: Boolean): String {
@@ -210,7 +184,6 @@ private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Rege
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PeopleSyncScreen(
-    importCsv: (Uri) -> List<Birthday>,
     sync: (List<Birthday>, Boolean) -> String,
     hasPermissions: (Boolean) -> Boolean,
     loadCredentials: () -> Pair<String, String>?,
@@ -221,12 +194,9 @@ private fun PeopleSyncScreen(
     androidx.compose.runtime.DisposableEffect(telegramManager) {
         onDispose { telegramManager.close() }
     }
-    val entries = remember { mutableStateListOf<Birthday>() }
-    var name by remember { mutableStateOf("") }
-    var day by remember { mutableStateOf("") }
-    var month by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("Добавьте даты вручную или загрузите таблицу CSV.") }
+    var status by remember { mutableStateOf("Подключите Telegram, затем запустите синхронизацию.") }
     var report by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
     val savedCredentials = remember { loadCredentials() }
     var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
     var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
