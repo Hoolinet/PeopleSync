@@ -1315,21 +1315,21 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
         paint.getTextBounds("H", 0, 1, hBounds)
         // Center the main capital H vertically; footer labels align to this same centerline.
         val baseline = size.height / 2f - (hBounds.top + hBounds.bottom) / 2f
-        // Leave a clear upper-left pocket for DEV so it never clips or touches the H.
-        val logoStart = size.width * 0.16f
+        // Match the reference: DEV sits diagonally above-left of H without covering its top-left stem.
+        val logoStart = size.width * 0.14f
         val wordSize = paint.textSize
         val lBounds = android.graphics.Rect()
         paint.getTextBounds("l", 0, 1, lBounds)
-        // The orange accent is centered over the lowercase l; keep the final i dotless.
+        // Center the smaller orange dot on the lowercase l (after "Hoo"), not on the final i.
         val lAdvance = paint.measureText("Hoo")
         val dotCenterX = logoStart + lAdvance + (lBounds.left + lBounds.right) / 2f
-        val dotRadius = wordSize * 0.12f
+        val dotRadius = wordSize * 0.11f
         val dotCenterY = baseline + lBounds.top - dotRadius - wordSize * 0.045f
         canvas.drawText("Hoolı", logoStart, baseline, paint)
-        paint.textSize = size.height * 0.24f
+        paint.textSize = size.height * 0.23f
         canvas.save()
-        canvas.rotate(-38f, size.width * 0.08f, size.height * 0.32f)
-        canvas.drawText("DEV", size.width * 0.002f, size.height * 0.42f, paint)
+        canvas.rotate(-38f, size.width * 0.08f, size.height * 0.27f)
+        canvas.drawText("DEV", size.width * 0.002f, size.height * 0.34f, paint)
         canvas.restore()
         paint.color = android.graphics.Color.rgb(245, 91, 0)
         canvas.drawCircle(dotCenterX, dotCenterY, dotRadius, paint)
