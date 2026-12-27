@@ -587,8 +587,10 @@ private fun PeopleSyncScreen(
                 if (activePage == "about") {
                     Card(colors = CardDefaults.cardColors(containerColor = uiCard), shape = MaterialTheme.shapes.extraLarge) {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                            Text("О приложении", color = uiNavy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                            Text("People Sync", color = uiBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text("О приложении", color = uiNavy, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Text("People Sync", color = uiBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = if (darkTheme) Color(0xFF202C2B) else Color(0xFFF0F8F5)),
                                 shape = RoundedCornerShape(16.dp)
@@ -607,7 +609,7 @@ private fun PeopleSyncScreen(
                                             Text("K", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                         Text("Kaspersky", color = uiNavy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                             Text("✓", color = Color(0xFF15966F), fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -618,16 +620,16 @@ private fun PeopleSyncScreen(
                                     }
                                 }
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                 listOf(
                                     "Dev" to "HooliLab © 2026–2027",
                                     "Author" to "Vladimirov Anton V.",
                                     "Дата выпуска" to "27.12.2026",
                                     "Номер версии" to BuildConfig.VERSION_NAME
                                 ).forEach { (label, value) ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(label, color = uiMuted, fontSize = 14.sp)
-                                        Text(value, color = uiNavy, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    Column(Modifier.fillMaxWidth(), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                        Text(label, color = uiMuted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        Text(value, color = uiNavy, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     }
                                     if (label != "Номер версии") HorizontalDivider(color = uiDivider)
                                 }
@@ -783,7 +785,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                     }
                 }
                 } else if (activePage == "guide") {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = uiCard)) {
                         Column(Modifier.fillMaxWidth().padding(18.dp)) {
                             Text("Инструкция пользователя", color = uiNavy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                             Text("Как начать работу с People Sync", color = uiMuted, fontSize = 13.sp)
@@ -811,7 +813,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         }
                     }
                 } else if (activePage == "birthdays") {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = uiCard)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("Ближайшие дни рождения", color = uiNavy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                             Text("Всего именинников: ${phoneBirthdays.size}", color = uiBlue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
@@ -1042,18 +1044,26 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
                         Text("МЕНЮ", color = uiMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                         listOf(
-                            "Синхронизация" to "sync",
-                            "Ближайшие дни рождения" to "birthdays",
-                            "Инструкция" to "guide",
-                            "Настройки" to "settings",
-                            "О приложении" to "about"
-                        ).forEach { (label, page) ->
-                            TextButton(
-                                onClick = { activePage = page; menuExpanded = false },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 13.dp)
+                            "⌂" to ("Синхронизация" to "sync"),
+                            "✦" to ("Ближайшие дни рождения" to "birthdays"),
+                            "☷" to ("Инструкция" to "guide"),
+                            "⚙" to ("Настройки" to "settings"),
+                            "ⓘ" to ("О приложении" to "about")
+                        ).forEach { (symbol, entry) ->
+                            val (label, page) = entry
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 5.dp)
+                                    .clickable { activePage = page; menuExpanded = false },
+                                shape = RoundedCornerShape(16.dp),
+                                color = uiCard,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue.copy(alpha = 0.42f)),
+                                shadowElevation = 2.dp
                             ) {
-                                Text(label, color = uiNavy, fontSize = 17.sp, modifier = Modifier.fillMaxWidth())
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                    Text(symbol, color = uiBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(label, color = uiNavy, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
                             }
                         }
                     }
