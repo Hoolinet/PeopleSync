@@ -45,7 +45,12 @@ class MainActivity : ComponentActivity() {
                 sync = ::syncBirthdays,
                 hasPermissions = ::hasPermissions,
                 loadCredentials = { TelegramCredentialsStore.load(this) },
-                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) }
+                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) },
+                loadPhone = { TelegramCredentialsStore.loadPhone(this) },
+                savePhone = { phone -> TelegramCredentialsStore.savePhone(this, phone) },
+                isRemembered = { TelegramCredentialsStore.isRemembered(this) },
+                setRemembered = { value -> TelegramCredentialsStore.setRemembered(this, value) },
+                clearCredentials = { TelegramCredentialsStore.clear(this) }
             )
         }
     }
@@ -188,7 +193,12 @@ private fun PeopleSyncScreen(
     sync: (List<Birthday>, Boolean) -> String,
     hasPermissions: (Boolean) -> Boolean,
     loadCredentials: () -> Pair<String, String>?,
-    saveCredentials: (String, String) -> Boolean
+    saveCredentials: (String, String) -> Boolean,
+    loadPhone: () -> String,
+    savePhone: (String) -> Boolean,
+    isRemembered: () -> Boolean,
+    setRemembered: (Boolean) -> Unit,
+    clearCredentials: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val telegramManager = remember { TelegramManager(context) }
@@ -207,13 +217,15 @@ private fun PeopleSyncScreen(
     var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
     var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
     var credentialsStatus by remember { mutableStateOf(if (savedCredentials != null) "Ключи сохранены на этом устройстве." else "Введите ключи Telegram, полученные на my.telegram.org.") }
-    var telegramPhone by remember { mutableStateOf("") }
+    var telegramPhone by remember { mutableStateOf(loadPhone()) }
+    var rememberMe by remember { mutableStateOf(isRemembered()) }
+    var editingCredentials by remember { mutableStateOf(false) }
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Для начала введите ключи API и номер телефона.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     LaunchedEffect(savedCredentials) {
         if (savedCredentials != null) {
-            telegramManager.start(savedCredentials.first, savedCredentials.second, "") { message ->
+            if (rememberMe) telegramManager.start(savedCredentials.first, savedCredentials.second, loadPhone()) { message ->
                 mainHandler.post { telegramStatus = message }
             }
         }
@@ -276,7 +288,7 @@ private fun PeopleSyncScreen(
                             Button(onClick = {
                                 credentialsStatus = when {
                                     apiId.isBlank() || apiHash.length < 20 -> "Проверьте api_id и api_hash."
-                                    saveCredentials(apiId, apiHash) -> "Ключи надёжно сохранены на этом устройстве."
+                                    rememberMe && saveCredentials(apiId, apiHash) -> "Ключи надёжно сохранены на этом устройстве."
                                     else -> "Не удалось сохранить ключи. Проверьте защищённое хранилище."
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить ключи на телефоне") }
@@ -285,8 +297,8 @@ private fun PeopleSyncScreen(
                             Button(onClick = {
                                 if (apiId.isBlank() || apiHash.length < 20 || telegramPhone.isBlank()) {
                                     telegramStatus = "Введите api_id, api_hash и номер телефона."
-                                } else if (saveCredentials(apiId, apiHash) && (!rememberMe || savePhone(telegramPhone))) {
-                                    setRemembered(rememberMe)
+                                } else if ((!rememberMe || (saveCredentials(apiId, apiHash) && savePhone(telegramPhone)))) {
+                                    if (rememberMe) setRemembered(true) else { clearCredentials(); setRemembered(false) }
                                     telegramManager.start(apiId, apiHash, telegramPhone) { message -> mainHandler.post { telegramStatus = message } }
                                     editingCredentials = false
                                 } else telegramStatus = "Не удалось сохранить данные подключения."
