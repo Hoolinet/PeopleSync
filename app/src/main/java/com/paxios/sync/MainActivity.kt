@@ -464,9 +464,12 @@ private fun PeopleSyncScreen(
                             val checkedTotal = checkedMatch?.groupValues?.getOrNull(2)?.toIntOrNull()
                             val pausedNow = scanPaused || scanProgressText.contains("Пауза", true) || scanProgressText.contains("снизить частоту", true)
                             val scanElapsed = (System.currentTimeMillis() - scanStartedAt).coerceAtLeast(1L)
-                            val scanEta = if (pausedNow) "Ожидаем разрешения Telegram — время ожидания неизвестно"
-                                else if (scanProgress > 0) "Осталось примерно " + formatDuration(scanElapsed * (100 - scanProgress) / scanProgress)
-                                else "Рассчитываем время…"
+                            val scanEta = when {
+                                pausedNow -> "Ожидаем разрешения Telegram — время ожидания неизвестно"
+                                checkedNow != null && checkedTotal != null && checkedNow > 0 && checkedTotal >= checkedNow ->
+                                    "Осталось примерно " + formatDuration(scanElapsed * (checkedTotal - checkedNow) / checkedNow)
+                                else -> "Рассчитываем время…"
+                            }
                             Text("Сканирование контактов…", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             BlueSegmentedProgressBar(progress = scanProgress, animated = !pausedNow, modifier = Modifier.padding(top = 10.dp))
                             Text(if (checkedNow != null && checkedTotal != null) "Проверено $checkedNow из $checkedTotal · $scanProgress%" else "$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
