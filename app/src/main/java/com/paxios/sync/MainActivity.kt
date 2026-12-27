@@ -380,7 +380,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                             Button(onClick = {
                                 val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) { report = sync(pendingBirthdays, true) + " Напоминания добавлены в календарь."; calendarOfferVisible = false }
+                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) { report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."; calendarOfferVisible = false }
                                 else calendarPermissionLauncher.launch(permissions)
                             }, modifier = Modifier.fillMaxWidth()) { Text("Создать напоминания в календаре") }
                             TextButton(onClick = { calendarOfferVisible = false }, modifier = Modifier.fillMaxWidth()) { Text("Не сейчас") }
