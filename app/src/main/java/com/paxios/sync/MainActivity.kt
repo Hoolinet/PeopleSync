@@ -45,8 +45,6 @@ class MainActivity : ComponentActivity() {
             PeopleSyncScreen(
                 sync = ::syncBirthdays,
                 hasPermissions = ::hasPermissions,
-                loadCredentials = { TelegramCredentialsStore.load(this) },
-                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) },
                 loadPhone = { TelegramCredentialsStore.loadPhone(this) },
                 savePhone = { phone -> TelegramCredentialsStore.savePhone(this, phone) },
                 isRemembered = { TelegramCredentialsStore.isRemembered(this) },
@@ -195,8 +193,6 @@ private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Rege
 private fun PeopleSyncScreen(
     sync: (List<Birthday>, Boolean, (Int) -> Unit) -> String,
     hasPermissions: (Boolean) -> Boolean,
-    loadCredentials: () -> Pair<String, String>?,
-    saveCredentials: (String, String) -> Boolean,
     loadPhone: () -> String,
     savePhone: (String) -> Boolean,
     isRemembered: () -> Boolean,
@@ -221,21 +217,17 @@ private fun PeopleSyncScreen(
     var importResult by remember { mutableStateOf("") }
     var activePage by remember { mutableStateOf("sync") }
     var menuExpanded by remember { mutableStateOf(false) }
-    val savedCredentials = remember { loadCredentials() }
-    var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
-    var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
-    var credentialsStatus by remember { mutableStateOf(if (savedCredentials != null) "Ключи сохранены на этом устройстве." else "Введите ключи Telegram, полученные на my.telegram.org.") }
     var telegramPhone by remember { mutableStateOf(loadPhone()) }
     var rememberMe by remember { mutableStateOf(isRemembered()) }
     var editingCredentials by remember { mutableStateOf(false) }
     var telegramInput by remember { mutableStateOf("") }
-    var telegramStatus by remember { mutableStateOf("Для начала введите ключи API и номер телефона.") }
+    var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    LaunchedEffect(savedCredentials) {
-        if (savedCredentials != null) {
-            if (rememberMe) telegramManager.start(savedCredentials.first, savedCredentials.second, loadPhone()) { message ->
-                mainHandler.post { telegramStatus = message }
-            }
+    LaunchedEffect(Unit) {
+        val savedPhone = loadPhone()
+        if (rememberMe && savedPhone.isNotBlank()) {
+            telegramPhone = savedPhone
+            telegramManager.start(savedPhone) { message -> mainHandler.post { telegramStatus = message } }
         }
     }
     fun performTelegramScan() {
@@ -292,37 +284,35 @@ private fun PeopleSyncScreen(
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Подключение Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
-                        Text("Ключи API хранятся локально в зашифрованном виде. Не отправляйте их в чат и не публикуйте.", color = Muted, fontSize = 12.sp)
+                        Text("Подключите свой аккаунт Telegram. Ключи приложения уже настроены в People Sync.", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         val connected = telegramStatus.startsWith("Telegram подключён")
-                        if (rememberMe && connected && !editingCredentials) {
-                            Text("Вы подключены к Telegram. Данные для входа сохранены на этом устройстве.", color = Muted, fontSize = 12.sp)
-                            Button(onClick = { editingCredentials = true }, modifier = Modifier.fillMaxWidth()) { Text("Изменить данные подключения") }
+                        if (connected) {
+                            Text("Telegram подключён.", color = Navy, fontWeight = FontWeight.Medium)
+                            if (rememberMe) Text("Вход сохранён на этом телефоне.", color = Muted, fontSize = 12.sp)
                         } else {
-                            OutlinedTextField(value = apiId, onValueChange = { apiId = it.filter(Char::isDigit).take(12) }, label = { Text("api_id") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            OutlinedTextField(value = apiHash, onValueChange = { apiHash = it.trim().take(128) }, label = { Text("api_hash") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = it }, label = { Text("Номер телефона (+код страны)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Checkbox(checked = rememberMe, onCheckedChange = { value -> rememberMe = value; if (!value) { clearCredentials(); setRemembered(false) } })
+                                Checkbox(checked = rememberMe, onCheckedChange = { value ->
+                                    rememberMe = value
+                                    setRemembered(value)
+                                    if (!value) clearCredentials()
+                                })
                                 Text("Запомнить меня на этом телефоне", color = Navy, fontSize = 12.sp)
                             }
                             Button(onClick = {
-                                credentialsStatus = when {
-                                    apiId.isBlank() || apiHash.length < 20 -> "Проверьте api_id и api_hash."
-                                    rememberMe && saveCredentials(apiId, apiHash) -> "Ключи надёжно сохранены на этом устройстве."
-                                    !rememberMe -> "Включите «Запомнить меня», чтобы сохранить ключи на телефоне."
-                                    else -> "Не удалось сохранить ключи. Проверьте защищённое хранилище."
+                                if (telegramPhone.isBlank()) {
+                                    telegramStatus = "Введите номер телефона с кодом страны."
+                                } else {
+                                    if (rememberMe) {
+                                        if (!savePhone(telegramPhone)) {
+                                            telegramStatus = "Не удалось безопасно сохранить номер на устройстве."
+                                            return@Button
+                                        }
+                                        setRemembered(true)
+                                    }
+                                    telegramManager.start(telegramPhone) { message -> mainHandler.post { telegramStatus = message } }
                                 }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить ключи на телефоне") }
-                            Text(credentialsStatus, color = Muted, fontSize = 11.sp)
-                            OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = it }, label = { Text("Номер Telegram (+код страны)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                            Button(onClick = {
-                                if (apiId.isBlank() || apiHash.length < 20 || telegramPhone.isBlank()) {
-                                    telegramStatus = "Введите api_id, api_hash и номер телефона."
-                                } else if ((!rememberMe || (saveCredentials(apiId, apiHash) && savePhone(telegramPhone)))) {
-                                    if (rememberMe) setRemembered(true) else { clearCredentials(); setRemembered(false) }
-                                    telegramManager.start(apiId, apiHash, telegramPhone) { message -> mainHandler.post { telegramStatus = message } }
-                                    editingCredentials = false
-                                } else telegramStatus = "Не удалось сохранить данные подключения."
                             }, modifier = Modifier.fillMaxWidth()) { Text("Подключить Telegram") }
                         }
                         val authInputNeeded = !connected && (telegramStatus.contains("Введите код") || telegramStatus.contains("Введите пароль") || telegramStatus.contains("адрес электронной") || telegramStatus.contains("Введите значение"))
@@ -334,9 +324,6 @@ private fun PeopleSyncScreen(
                             }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
                         }
                         Text(telegramStatus, color = Muted, fontSize = 11.sp)
-                        if (editingCredentials) TextButton(onClick = { editingCredentials = false }, modifier = Modifier.fillMaxWidth()) { Text("Отмена") }
-
-
                     }
                 }
                 Spacer(Modifier.height(16.dp))
