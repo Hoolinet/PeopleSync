@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.geometry.CornerRadius
@@ -511,9 +512,10 @@ private fun PeopleSyncScreen(
                     Text("  |  ", color = Color(0xFF9AA2AD), fontSize = 18.sp)
                     Text("Важные события тут", color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
+                val contentScrollState = rememberScrollState()
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(contentScrollState)
                         .padding(horizontal = 18.dp)
                 ) {
                 Spacer(Modifier.height(16.dp))
@@ -746,7 +748,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             Text("• Telegram может скрывать номера и даты рождения настройками приватности — такие данные приложение получить не сможет.\n• Наличие номера в WhatsApp и MAX автоматически достоверно проверить нельзя.\n• Для MAX номер копируется в буфер обмена, после чего контакт можно найти вручную.\n• Если отключить «Запомнить меня», сохранённые данные входа будут очищены.", color = Muted, fontSize = 13.sp)
                         }
                     }
-                } else {
+                } else if (activePage == "birthdays") {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("Ближайшие дни рождения", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -943,7 +945,8 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     modifier = Modifier
                         .width(66.dp)
                         .height(138.dp)
-                        .clickable { menuExpanded = !menuExpanded },
+                        .alpha(if (contentScrollState.isScrollInProgress) 0.14f else 1f)
+                        .clickable(enabled = !contentScrollState.isScrollInProgress) { menuExpanded = !menuExpanded },
                     color = Blue,
                     shape = if (menuSide == "right") RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp),
                     shadowElevation = 12.dp,
