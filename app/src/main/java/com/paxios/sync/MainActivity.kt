@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
                     (title.contains(name) && (title.contains("деньрождения") || title.contains("др") || title.contains("birthday")))
                 val eventDate = runCatching { java.time.Instant.ofEpochMilli(event.start).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
                 val dateMatch = event.rule.contains("FREQ=YEARLY", true) ||
-                    (eventDate?.monthValue == birthday.date.monthValue && eventDate.dayOfMonth == birthday.date.dayOfMonth)
+                    (eventDate != null && eventDate.monthValue == birthday.date.monthValue && eventDate.dayOfMonth == birthday.date.dayOfMonth)
                 (ownMarker || titleMatch) && dateMatch
             }
             birthdayIdentity(birthday) to (match != null && reminderEventIds.contains(match.id))
