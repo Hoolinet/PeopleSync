@@ -198,6 +198,8 @@ private fun PeopleSyncScreen(
     var status by remember { mutableStateOf("Подключите Telegram, затем запустите синхронизацию.") }
     var report by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
+    var scanProgress by remember { mutableIntStateOf(0) }
+    var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
     val savedCredentials = remember { loadCredentials() }
     var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
     var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
@@ -216,15 +218,21 @@ private fun PeopleSyncScreen(
     fun performTelegramScan() {
         if (!telegramManager.isAuthorized()) { telegramStatus = "Сначала подключите Telegram."; return }
         scanning = true
+        scanProgress = 0
+        scanProgressText = "Подготовка…"
         status = "Сканируем телефонную книгу и ищем совпадения в Telegram…"
-        telegramManager.scanPhonebook { found, message ->
+        telegramManager.scanPhonebook(onResult = { found, message ->
             mainHandler.post {
                 scanning = false
+                scanProgress = 100
+                scanProgressText = "Готово"
                 status = message
                 report = if (found.isEmpty()) "Новых доступных дат рождения не найдено." else sync(found, false)
                 if (found.isNotEmpty()) status = message + " Перенос в телефонную книгу выполнен автоматически."
             }
-        }
+        }, onProgress = { percent, message ->
+            mainHandler.post { scanProgress = percent; scanProgressText = message }
+        })
     }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.READ_CONTACTS] == true && result[Manifest.permission.WRITE_CONTACTS] == true) performTelegramScan()
@@ -284,7 +292,13 @@ private fun PeopleSyncScreen(
                             val permissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
                             if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) performTelegramScan()
                             else contactsPermissionLauncher.launch(permissions)
-                        }, modifier = Modifier.fillMaxWidth()) { Text(if (scanning) "Сканирование…" else "Сканировать и синхронизировать") }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (scanning) "Сканирование · $scanProgress%" else "Сканировать и синхронизировать")
+                        }
+                        if (scanning) {
+                            LinearProgressIndicator(progress = { scanProgress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                            Text("$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        }
                         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                         if (report.isNotBlank()) Text(report, color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                     }
