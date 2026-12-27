@@ -455,13 +455,21 @@ private fun PeopleSyncScreen(
                         Text("Author", color = Color(0xFF9AA2AD), fontSize = 11.sp, fontWeight = FontWeight.Medium)
                         Text("  |  ", color = Color(0xFFC6CBD3), fontSize = 11.sp)
                         HooliAuthorLogo(
-                            Modifier.width(112.dp).height(38.dp).clickable {
+                            Modifier.width(100.dp).height(34.dp).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                             }
                         )
                         Spacer(Modifier.weight(1f))
-                        Text("Все права защищены © 2026–2027", color = Color(0xFF9299A3), fontSize = 9.sp)
+                        Text(
+                            "Все права защищены © 2026–2027",
+                            modifier = Modifier.weight(1f),
+                            color = Color(0xFF9299A3),
+                            fontSize = 7.sp,
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
             }
@@ -510,7 +518,7 @@ private fun PeopleSyncScreen(
                     Spacer(Modifier.weight(1f))
                     Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
                         Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                        Text("Все важные даты под рукой", color = Muted, fontSize = 13.sp)
+                        Text("Важные события здесь", color = Muted, fontSize = 13.sp)
                     }
                 }
                 Column(
