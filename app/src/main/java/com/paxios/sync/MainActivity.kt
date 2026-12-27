@@ -586,8 +586,8 @@ private fun PeopleSyncScreen(
                             Text("People Sync", color = uiBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 listOf(
-                                    "Dev" to "HooliLab ©",
-                                    "Автор" to "Vladimirov Anton V.",
+                                    "Dev" to "HooliLab © 2026–2027",
+                                    "Author" to "Vladimirov Anton V.",
                                     "Дата выпуска" to "27.12.2026",
                                     "Номер версии" to BuildConfig.VERSION_NAME
                                 ).forEach { (label, value) ->
