@@ -57,6 +57,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val Navy = Color(0xFF173F75)
 private val Blue = Color(0xFF2457A6)
@@ -64,6 +66,8 @@ private val Pale = Color(0xFFF4F7FC)
 private val Muted = Color(0xFF66748A)
 
 data class Birthday(val name: String, val date: LocalDate, val phone: String = "")
+
+private fun birthdayIdentity(item: Birthday): String = if (item.phone.isNotBlank()) item.phone.filter { it.isDigit() } else normalize(item.name)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -334,6 +338,20 @@ private fun PeopleSyncScreen(
     var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var calendarChanges by remember { mutableStateOf<List<Birthday>>(emptyList()) }
+    val calendarPendingPrefs = remember { context.getSharedPreferences("people_sync_calendar_pending", android.content.Context.MODE_PRIVATE) }
+    var pendingCalendarChanges by remember {
+        mutableStateOf(run {
+            val array = runCatching { JSONArray(calendarPendingPrefs.getString("items", "[]")) }.getOrDefault(JSONArray())
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val date = runCatching { LocalDate.parse(obj.optString("date")) }.getOrNull() ?: continue
+                    add(Birthday(obj.optString("name"), date, obj.optString("phone")))
+                }
+            }
+        })
+    }
+    var selectedCalendarUpdate by remember { mutableStateOf<Birthday?>(null) }
     var showCalendarChanges by remember { mutableStateOf(false) }
     var calendarUpdatePermissionPending by remember { mutableStateOf(false) }
     var birthdaysImported by remember { mutableStateOf(false) }
@@ -378,7 +396,15 @@ private fun PeopleSyncScreen(
                             val old = oldByKey[key]
                             old == null || old.date.monthValue != item.date.monthValue || old.date.dayOfMonth != item.date.dayOfMonth
                         }
-                        if (changed.isNotEmpty()) { calendarChanges = changed; showCalendarChanges = true }
+                        if (changed.isNotEmpty()) {
+                            calendarChanges = changed
+                            val merged = (pendingCalendarChanges.filterNot { old -> changed.any { birthdayIdentity(it) == birthdayIdentity(old) } } + changed)
+                            pendingCalendarChanges = merged
+                            val array = JSONArray()
+                            merged.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
+                            calendarPendingPrefs.edit().putString("items", array.toString()).apply()
+                            showCalendarChanges = true
+                        }
                     }
                     phoneBirthdays = refreshed
                 }
@@ -451,8 +477,18 @@ private fun PeopleSyncScreen(
     val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.READ_CALENDAR] == true && result[Manifest.permission.WRITE_CALENDAR] == true) {
             if (calendarUpdatePermissionPending) {
-                val count = calendarChanges.count { updateCalendarBirthday(it) }
-                Toast.makeText(context, "Напоминания добавлены или обновлены: " + count + " из " + calendarChanges.size, Toast.LENGTH_LONG).show()
+                val target = selectedCalendarUpdate
+                if (target != null) {
+                    val success = updateCalendarBirthday(target)
+                    if (success) {
+                        pendingCalendarChanges = pendingCalendarChanges.filterNot { birthdayIdentity(it) == birthdayIdentity(target) }
+                        val array = JSONArray()
+                        pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
+                        calendarPendingPrefs.edit().putString("items", array.toString()).apply()
+                    }
+                    Toast.makeText(context, if (success) "Напоминание обновлено." else "Не удалось обновить напоминание.", Toast.LENGTH_LONG).show()
+                }
+                selectedCalendarUpdate = null
                 calendarUpdatePermissionPending = false
             } else {
                 report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."
@@ -897,6 +933,32 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                     }
                                     if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
                                     Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                    val pendingCalendar = pendingCalendarChanges.firstOrNull { birthdayIdentity(it) == birthdayIdentity(person) }
+                                    if (pendingCalendar != null) {
+                                        Spacer(Modifier.height(8.dp))
+                                        OutlinedButton(
+                                            onClick = {
+                                                selectedCalendarUpdate = pendingCalendar
+                                                val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+                                                    val success = updateCalendarBirthday(pendingCalendar)
+                                                    if (success) {
+                                                        pendingCalendarChanges = pendingCalendarChanges.filterNot { birthdayIdentity(it) == birthdayIdentity(pendingCalendar) }
+                                                        val array = JSONArray()
+                                                        pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
+                                                        calendarPendingPrefs.edit().putString("items", array.toString()).apply()
+                                                    }
+                                                    Toast.makeText(context, if (success) "Напоминание обновлено." else "Не удалось обновить напоминание.", Toast.LENGTH_LONG).show()
+                                                    selectedCalendarUpdate = null
+                                                } else {
+                                                    calendarUpdatePermissionPending = true
+                                                    calendarPermissionLauncher.launch(permissions)
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(18.dp)
+                                        ) { Text("Обновить напоминание") }
+                                    }
                                     if (isToday) {
                                         Spacer(Modifier.height(8.dp))
                                         Button(onClick = { greetingPerson = person }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))) { Text("Поздравить") }
