@@ -277,11 +277,29 @@ class MainActivity : ComponentActivity() {
         val calendarId = calendars.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return false
         val nameKey = normalize(birthday.name)
         val marker = "PeopleSync:" + nameKey + ":" + if (birthday.phone.isNotBlank()) birthday.phone.filter { it.isDigit() } else "contact"
-        val existingId = if (birthday.phone.isNotBlank()) {
+        var existingId = if (birthday.phone.isNotBlank()) {
             contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID), "${CalendarContract.Events.DESCRIPTION}=?", arrayOf("PeopleSync:" + nameKey + ":" + birthday.phone), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
                 ?: contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID), "${CalendarContract.Events.DESCRIPTION}=?", arrayOf(marker), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
         } else {
             contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID), "${CalendarContract.Events.DESCRIPTION} LIKE ?", arrayOf("PeopleSync:" + nameKey + ":%"), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        }
+        // Reuse a matching yearly event already created manually or by another app instead of duplicating it.
+        if (existingId == null) {
+            contentResolver.query(CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART, CalendarContract.Events.RRULE),
+                "${CalendarContract.Events.DELETED}=0", null, null)?.use { cursor ->
+                while (cursor.moveToNext() && existingId == null) {
+                    val title = normalize(cursor.getString(1).orEmpty())
+                    val eventStart = cursor.getLong(2)
+                    val rule = cursor.getString(3).orEmpty()
+                    val eventDate = runCatching { java.time.Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                    val samePerson = title == nameKey || title == normalize("День рождения: ${birthday.name}") ||
+                        (title.contains(nameKey) && (title.contains("др") || title.contains("деньрождения") || title.contains("birthday")))
+                    val sameDate = rule.contains("FREQ=YEARLY", true) ||
+                        (eventDate?.monthValue == birthday.date.monthValue && eventDate.dayOfMonth == birthday.date.dayOfMonth)
+                    if (samePerson && sameDate) existingId = cursor.getLong(0)
+                }
+            }
         }
         var date = LocalDate.of(LocalDate.now().year, birthday.date.monthValue, birthday.date.dayOfMonth)
         if (date.isBefore(LocalDate.now())) date = date.plusYears(1)
@@ -296,14 +314,23 @@ class MainActivity : ComponentActivity() {
             put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
             put(CalendarContract.Events.RRULE, "FREQ=YEARLY")
         }
-        if (existingId != null) return contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existingId), values, null, null) > 0
-        val uri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return false
-        val eventId = uri.lastPathSegment?.toLongOrNull() ?: return false
-        contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
-            put(CalendarContract.Reminders.EVENT_ID, eventId)
-            put(CalendarContract.Reminders.MINUTES, 0)
-            put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-        })
+        val eventId = if (existingId != null) {
+            if (contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existingId), values, null, null) <= 0) return false
+            existingId!!
+        } else {
+            val uri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return false
+            uri.lastPathSegment?.toLongOrNull() ?: return false
+        }
+        val hasReminder = contentResolver.query(CalendarContract.Reminders.CONTENT_URI,
+            arrayOf(CalendarContract.Reminders._ID),
+            "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(eventId.toString()), null)?.use { it.moveToFirst() } ?: false
+        if (!hasReminder) {
+            contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+                put(CalendarContract.Reminders.EVENT_ID, eventId)
+                put(CalendarContract.Reminders.MINUTES, 0)
+                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+            }) ?: return false
+        }
         return true
     }
 }
