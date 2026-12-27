@@ -520,11 +520,12 @@ private fun PeopleSyncScreen(
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     Text("People Sync", color = uiNavy, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("  |  ", color = Color(0xFF9AA2AD), fontSize = 18.sp)
-                    Text("Важные события тут", color = uiMuted, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    Text("Важные события рядом", color = uiMuted, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
@@ -593,31 +594,22 @@ private fun PeopleSyncScreen(
                             }
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = if (darkTheme) Color(0xFF202C2B) else Color(0xFFF0F8F5)),
-                                shape = RoundedCornerShape(16.dp)
+                                shape = RoundedCornerShape(18.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 20.dp),
+                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
-                                    Surface(
-                                        color = Color(0xFF009B78),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.size(42.dp)
-                                    ) {
+                                    Surface(color = Color(0xFF009B78), shape = RoundedCornerShape(12.dp), modifier = Modifier.size(48.dp)) {
                                         Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                            Text("K", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                            Text("K", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                        Text("Kaspersky", color = uiNavy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                            Text("✓", color = Color(0xFF15966F), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            Spacer(Modifier.width(5.dp))
-                                            Text("Угроз не обнаружено", color = Color(0xFF15966F), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Text("Проверено Kaspersky на устройстве", color = uiMuted, fontSize = 11.sp)
-                                    }
+                                    Text("Kaspersky", color = uiNavy, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text("✓  Угроз не обнаружено", color = Color(0xFF15966F), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text("Проверено Kaspersky на этом устройстве", color = uiMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
@@ -825,10 +817,11 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                             OutlinedTextField(
                                 value = birthdaySearch,
                                 onValueChange = { birthdaySearch = it },
-                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                                 singleLine = true,
-                                placeholder = { Text("Поиск по имени, номеру или дате") },
-                                leadingIcon = { Text("⌕", color = uiMuted, fontSize = 22.sp) },
+                                shape = RoundedCornerShape(22.dp),
+                                placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
+                                leadingIcon = { Text("⌕", color = uiBlue, fontSize = 24.sp) },
                                 trailingIcon = {
                                     if (birthdaySearch.isNotBlank()) {
                                         TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
@@ -1001,7 +994,13 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         dismissButton = {}
                     )
                 }
-                Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = uiMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
+                Text(
+                    "Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.",
+                    color = uiMuted,
+                    fontSize = 9.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)
+                )
                 }
             }
             val menuInteraction = remember { MutableInteractionSource() }
@@ -1088,9 +1087,9 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
         val wordSize = paint.textSize
         val lBounds = android.graphics.Rect()
         paint.getTextBounds("L", 0, 1, lBounds)
-        val dotCenterX = logoStart + paint.measureText("HOO") + paint.measureText("L") * 0.5f
-        val dotRadius = wordSize * 0.205f
-        val dotCenterY = baseline + lBounds.top - dotRadius * 1.28f
+        val dotCenterX = logoStart + paint.measureText("HOO") + (lBounds.left + lBounds.right) * 0.5f
+        val dotRadius = wordSize * 0.14f
+        val dotCenterY = baseline + lBounds.top - dotRadius - wordSize * 0.035f
         canvas.drawText("HOOLI", logoStart, baseline, paint)
         paint.textSize = size.height * 0.27f
         canvas.save()
