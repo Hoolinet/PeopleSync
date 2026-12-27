@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -460,7 +462,31 @@ private fun PeopleSyncScreen(
                 }
             }
         }) { padding ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(18.dp)) {
+            Column(
+                Modifier.fillMaxSize()
+                    .pointerInput(activePage) {
+                        var horizontalDrag = 0f
+                        detectHorizontalDragGestures(
+                            onHorizontalDrag = { change, amount ->
+                                horizontalDrag += amount
+                                change.consume()
+                            },
+                            onDragEnd = {
+                                if (horizontalDrag < -90f) {
+                                    activePage = when (activePage) {
+                                        "guide" -> "birthdays"
+                                        "birthdays" -> "sync"
+                                        else -> activePage
+                                    }
+                                }
+                                horizontalDrag = 0f
+                            },
+                            onDragCancel = { horizontalDrag = 0f }
+                        )
+                    }
+                    .verticalScroll(rememberScrollState())
+                    .padding(padding).padding(18.dp)
+            ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column {
                         Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
@@ -718,20 +744,28 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             }
                         },
                         confirmButton = {
-                            Column {
-                                TextButton(onClick = {
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                OutlinedButton(onClick = {
                                     greetingPerson = null
                                     if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
                                     else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?phone=" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram. Найди контакт вручную.", Toast.LENGTH_LONG).show() }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Открыть Telegram") }
-                                TextButton(onClick = {
+                                }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    Text("Открыть Telegram", fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(onClick = {
                                     greetingPerson = null
                                     if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
                                     else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть WhatsApp.", Toast.LENGTH_LONG).show() }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Открыть WhatsApp") }
-                                TextButton(onClick = {
+                                }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    Text("Открыть WhatsApp", fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(onClick = {
                                     greetingPerson = null
                                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("Номер контакта", person.phone))
@@ -740,22 +774,38 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                         context.startActivity(launch)
                                         Toast.makeText(context, "Номер скопирован. Найди контакт в MAX.", Toast.LENGTH_LONG).show()
                                     } else Toast.makeText(context, "MAX не установлен. Номер скопирован: " + person.phone, Toast.LENGTH_LONG).show()
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Открыть MAX") }
-                                TextButton(onClick = {
+                                }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    Text("Открыть MAX", fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(onClick = {
                                     greetingPerson = null
                                     if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
                                     else try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение SMS.", Toast.LENGTH_LONG).show() }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("СМС") }
-                                TextButton(onClick = {
+                                }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    Text("СМС", fontWeight = FontWeight.SemiBold)
+                                }
+                                OutlinedButton(onClick = {
                                     greetingPerson = null
                                     if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
                                     else try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение телефона.", Toast.LENGTH_LONG).show() }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Позвонить") }
+                                }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    Text("Позвонить", fontWeight = FontWeight.SemiBold)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                TextButton(onClick = { greetingPerson = null }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Отмена", color = Muted, fontWeight = FontWeight.Medium)
+                                }
                             }
                         },
-                        dismissButton = { TextButton(onClick = { greetingPerson = null }) { Text("Отмена") } }
+                        dismissButton = {}
                     )
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
