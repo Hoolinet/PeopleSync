@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
 
     private fun loadPhoneBirthdays(): List<Birthday> {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-        data class Candidate(val contactId: Long, val rawId: Long, val version: Long, val name: String, val phone: String, val date: LocalDate)
+        data class Candidate(val contactId: Long, val rawId: Long, val rawVersion: Long, val dataVersion: Long, val name: String, val phone: String, val date: LocalDate)
         val rawVersions = mutableMapOf<Long, Long>()
         contentResolver.query(
             ContactsContract.RawContacts.CONTENT_URI,
@@ -125,14 +125,23 @@ class MainActivity : ComponentActivity() {
                 var phone = ""
                 contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
                     "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?", arrayOf(contactId.toString()), null)?.use { c -> if (c.moveToFirst()) phone = c.getString(0).orEmpty() }
-                candidates.add(Candidate(contactId, rawId, rawVersions[rawId] ?: 0L, name, phone, date))
+                candidates.add(Candidate(contactId, rawId, rawVersions[rawId] ?: 0L, cursor.getLong(versionCol), name, phone, date))
             }
         }
-        // A Samsung/Google aggregate can retain an obsolete birthday in another raw-contact row.
-        // Keep only the newest raw-contact version for each aggregate contact, then deduplicate by identity.
-        return candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
-            rows.maxWithOrNull(compareBy<Candidate> { it.version }.thenBy { it.rawId } )?.let { Birthday(it.name, it.date, it.phone) }
-        }.groupBy { birthdayIdentity(it) }.values.mapNotNull { it.firstOrNull() }
+        // Samsung may keep several linked raw-contact rows for one person. Prefer the
+        // newest birthday DATA row first (the value actually edited), then raw-contact
+        // version as a tie-breaker. Do not select an older birthday just because another
+        // linked account has a larger aggregate version.
+        val latestPerContact = candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
+            rows.maxWithOrNull(compareBy<Candidate> { it.dataVersion }.thenBy { it.rawVersion }.thenBy { it.rawId })
+        }
+        // Some providers expose duplicate aggregate contacts for the same phone number.
+        // Keep the most recently edited birthday across those rows as well.
+        return latestPerContact.groupBy { if (it.phone.isNotBlank()) it.phone.filter(Char::isDigit) else normalize(it.name) }
+            .values.mapNotNull { rows ->
+                rows.maxWithOrNull(compareBy<Candidate> { it.dataVersion }.thenBy { it.rawVersion }.thenBy { it.rawId })
+                    ?.let { Birthday(it.name, it.date, it.phone) }
+            }
             .sortedBy { nextBirthdayDate(it.date) }
     }
 
