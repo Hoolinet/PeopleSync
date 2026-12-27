@@ -447,19 +447,17 @@ private fun PeopleSyncScreen(
             Surface(color = Color.White, tonalElevation = 6.dp, shadowElevation = 8.dp) {
                 Column {
                     HorizontalDivider(color = Color(0xFFE5EAF2))
-                    Row(Modifier.fillMaxWidth().clickable {
-                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
-                        catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
-                    }.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Surface(color = Color(0xFFEAF1FC), shape = MaterialTheme.shapes.medium) {
-                            Text("H", color = Blue, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
-                        }
-                        Spacer(Modifier.width(11.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Разработчик", color = Muted, fontSize = 10.sp)
-                            Text("Долина Hooli", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        }
-                        Text("©  ·  Telegram", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
+                            catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
+                        }.padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text("Автор", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text("  |  ", color = Muted, fontSize = 11.sp)
+                        HooliAuthorLogo(Modifier.width(132.dp).height(42.dp))
                     }
                 }
             }
@@ -885,6 +883,30 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val canvas = drawContext.canvas.nativeCanvas
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.BLACK
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            textSize = size.height * 0.72f
+        }
+        val baseline = size.height * 0.82f
+        canvas.drawText("HOOLI", size.width * 0.12f, baseline, paint)
+        paint.textSize = size.height * 0.27f
+        canvas.save()
+        canvas.rotate(-38f, size.width * 0.12f, size.height * 0.27f)
+        canvas.drawText("DEV", size.width * 0.005f, size.height * 0.30f, paint)
+        canvas.restore()
+        paint.color = android.graphics.Color.rgb(245, 91, 0)
+        canvas.drawCircle(size.width * 0.77f, size.height * 0.12f, size.height * 0.15f, paint)
+        paint.color = android.graphics.Color.BLACK
+        paint.textSize = size.height * 0.22f
+        canvas.drawText("©", size.width * 0.94f, size.height * 0.28f, paint)
     }
 }
 
