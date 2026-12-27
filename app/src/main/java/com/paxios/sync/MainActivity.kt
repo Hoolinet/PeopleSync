@@ -5,6 +5,8 @@ import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.CalendarContract
 import android.provider.ContactsContract
 import androidx.activity.ComponentActivity
@@ -45,15 +47,20 @@ class MainActivity : ComponentActivity() {
                 sync = ::syncBirthdays,
                 hasPermissions = ::hasPermissions,
                 loadCredentials = { TelegramCredentialsStore.load(this) },
-                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) }
+                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) },
+                telegramManager = TelegramManager(this)
             )
         }
     }
 
-    private fun hasPermissions(): Boolean =
-        listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
-            Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-            .all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+    private fun hasPermissions(requireCalendar: Boolean): Boolean {
+        val permissions = mutableListOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+        if (requireCalendar) {
+            permissions.add(Manifest.permission.READ_CALENDAR)
+            permissions.add(Manifest.permission.WRITE_CALENDAR)
+        }
+        return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+    }
 
     private fun readCsv(uri: Uri): List<Birthday> {
         val text = contentResolver.openInputStream(uri)?.use {
@@ -76,23 +83,40 @@ class MainActivity : ComponentActivity() {
         }.distinctBy { "${normalize(it.name)}-${it.date.monthValue}-${it.date.dayOfMonth}" }.toList()
     }
 
-    private fun syncBirthdays(entries: List<Birthday>): String {
+    private fun syncBirthdays(entries: List<Birthday>, createCalendar: Boolean): String {
         var contactsAdded = 0
         var contactsSkipped = 0
         var eventsAdded = 0
         var eventsSkipped = 0
         var contactsNotFound = 0
         entries.forEach { birthday ->
-            val rawId = findUniqueRawContact(birthday.name)
+            val rawId = findUniqueRawContact(birthday)
             if (rawId == null) contactsNotFound++
             else if (saveContactBirthday(rawId, birthday)) contactsAdded++ else contactsSkipped++
-            if (saveCalendarBirthday(birthday)) eventsAdded++ else eventsSkipped++
+            if (createCalendar) {
+                if (saveCalendarBirthday(birthday)) eventsAdded++ else eventsSkipped++
+            }
         }
-        return "Контакты: добавлено $contactsAdded, пропущено $contactsSkipped. Не найдено однозначного контакта: $contactsNotFound. Календарь: создано $eventsAdded, пропущено $eventsSkipped."
+        return "Контакты: добавлено $contactsAdded, пропущено $contactsSkipped. Не найдено однозначного совпадения: $contactsNotFound. Календарь: создано $eventsAdded, пропущено $eventsSkipped."
     }
 
-    private fun findUniqueRawContact(name: String): Long? {
-        val matches = mutableListOf<Long>()
+    private fun findUniqueRawContact(birthday: Birthday): Long? {
+        val matches = mutableSetOf<Long>()
+        if (birthday.phone.isNotBlank()) {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null
+            )?.use { cursor ->
+                val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID)
+                val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    if (normalizePhone(cursor.getString(phoneCol).orEmpty()) == birthday.phone) matches.add(cursor.getLong(rawCol))
+                }
+            }
+            if (matches.size == 1) return matches.first()
+            if (matches.size > 1) return null
+        }
         contentResolver.query(
             ContactsContract.Contacts.CONTENT_URI,
             arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
@@ -101,21 +125,25 @@ class MainActivity : ComponentActivity() {
             val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
             val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)
             while (cursor.moveToNext()) {
-                if (normalize(cursor.getString(nameCol) ?: "") == normalize(name)) {
+                if (normalize(cursor.getString(nameCol) ?: "") == normalize(birthday.name)) {
                     val contactId = cursor.getLong(idCol)
                     contentResolver.query(
                         ContactsContract.RawContacts.CONTENT_URI,
                         arrayOf(ContactsContract.RawContacts._ID),
                         "${ContactsContract.RawContacts.CONTACT_ID}=? AND ${ContactsContract.RawContacts.DELETED}=0",
                         arrayOf(contactId.toString()), null
-                    )?.use { raw ->
-                        while (raw.moveToNext()) matches.add(raw.getLong(0))
-                    }
+                    )?.use { raw -> while (raw.moveToNext()) matches.add(raw.getLong(0)) }
                 }
             }
         }
-        return matches.distinct().singleOrNull()
+        return matches.singleOrNull()
     }
+
+    private fun normalizePhone(value: String): String = try {
+        val util = com.google.i18n.phonenumbers.PhoneNumberUtil.getInstance()
+        val number = util.parse(value, Locale.getDefault().country.ifBlank { "RU" })
+        if (util.isValidNumber(number)) util.format(number, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164) else ""
+    } catch (_: Exception) { "" }
 
     private fun saveContactBirthday(rawId: Long, birthday: Birthday): Boolean {
         val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
@@ -179,10 +207,11 @@ private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Rege
 @Composable
 private fun PeopleSyncScreen(
     importCsv: (Uri) -> List<Birthday>,
-    sync: (List<Birthday>) -> String,
-    hasPermissions: () -> Boolean,
+    sync: (List<Birthday>, Boolean) -> String,
+    hasPermissions: (Boolean) -> Boolean,
     loadCredentials: () -> Pair<String, String>?,
-    saveCredentials: (String, String) -> Boolean
+    saveCredentials: (String, String) -> Boolean,
+    telegramManager: TelegramManager
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val entries = remember { mutableStateListOf<Birthday>() }
@@ -195,10 +224,20 @@ private fun PeopleSyncScreen(
     var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
     var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
     var credentialsStatus by remember { mutableStateOf(if (savedCredentials != null) "Ключи сохранены на этом устройстве." else "Введите ключи Telegram, полученные на my.telegram.org.") }
+    var telegramPhone by remember { mutableStateOf("") }
+    var telegramInput by remember { mutableStateOf("") }
+    var telegramStatus by remember { mutableStateOf("Для начала введите ключи API и номер телефона.") }
+    var createCalendarReminders by remember { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) telegramManager.scanPhonebook { found, message ->
+            mainHandler.post { entries.clear(); entries.addAll(found); status = message; report = "" }
+        } else telegramStatus = "Для сканирования нужна возможность читать контакты телефона."
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.all { it } && entries.isNotEmpty()) report = sync(entries.toList())
-        else status = "Необходимы разрешения на работу с контактами и календарём телефона."
+        if (result.values.all { it } && entries.isNotEmpty()) report = sync(entries.toList(), createCalendarReminders)
+        else status = "Необходимы выбранные разрешения на работу с контактами и календарём телефона."
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -235,7 +274,30 @@ private fun PeopleSyncScreen(
                             }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить ключи на телефоне") }
                         Text(credentialsStatus, color = Muted, fontSize = 11.sp)
-                        Text("Подключение к аккаунту Telegram появится в следующем этапе обновления.", color = Muted, fontSize = 11.sp)
+                        OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = it },
+                            label = { Text("Номер Telegram (+код страны)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            if (saveCredentials(apiId, apiHash)) {
+                                telegramManager.start(apiId, apiHash, telegramPhone) { message -> mainHandler.post { telegramStatus = message } }
+                            } else telegramStatus = "Сначала проверьте и сохраните ключи API."
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Подключить Telegram") }
+                        OutlinedTextField(value = telegramInput, onValueChange = { telegramInput = it },
+                            label = { Text("Код / пароль / email при запросе") }, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                        Button(onClick = {
+                            telegramManager.submitAuthInput(telegramInput) { message -> mainHandler.post { telegramStatus = message } }
+                            telegramInput = ""
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
+                        Text(telegramStatus, color = Muted, fontSize = 11.sp)
+                        if (telegramManager.isAuthorized()) {
+                            Button(onClick = {
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                                    telegramManager.scanPhonebook { found, message ->
+                                        mainHandler.post { entries.clear(); entries.addAll(found); status = message; report = "" }
+                                    }
+                                } else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Найти дни рождения в Telegram") }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -246,7 +308,7 @@ private fun PeopleSyncScreen(
                         Spacer(Modifier.height(8.dp))
                         Button(onClick = { filePicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) },
                             modifier = Modifier.fillMaxWidth()) { Text("Выбрать файл CSV") }
-                        Text("Прямое подключение Telegram пока не реализовано. Импортируйте доступные даты из подготовленной таблицы.",
+                        Text("CSV остаётся резервным способом для дат, недоступных из-за настроек приватности Telegram.",
                             color = Muted, fontSize = 11.sp)
                     }
                 }
@@ -289,14 +351,21 @@ private fun PeopleSyncScreen(
                         }
                     }
                 }
-                if (entries.isNotEmpty()) Button(onClick = {
+                if (entries.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = createCalendarReminders, onCheckedChange = { createCalendarReminders = it })
+                        Text("Создать ежегодные напоминания в календаре", color = Navy, fontSize = 12.sp)
+                    }
+                    Button(onClick = {
                     val perms = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
                         Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                    if (hasPermissions()) report = sync(entries.toList())
-                    else permissionLauncher.launch(perms.toTypedArray())
-                }, modifier = Modifier.fillMaxWidth()) { Text("Перенести в контакты и календарь") }
+                    val required = if (createCalendarReminders) perms else perms.take(2)
+                    if (hasPermissions(createCalendarReminders)) report = sync(entries.toList(), createCalendarReminders)
+                    else permissionLauncher.launch(required.toTypedArray())
+                }, modifier = Modifier.fillMaxWidth()) { Text("Перенести выбранные даты") }
+                }
                 if (report.isNotBlank()) Text(report, color = Navy, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                Text("Совпадение контакта проверяется по полному имени. Если совпадение неоднозначно, запись пропускается.",
+                Text("Telegram-сопоставление выполняется по международному номеру телефона. Даты добавляются только после проверки списка.",
                     color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
