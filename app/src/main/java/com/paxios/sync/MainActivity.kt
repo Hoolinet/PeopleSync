@@ -1031,7 +1031,9 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
         canvas.drawText("DEV", size.width * 0.005f, size.height * 0.30f, paint)
         canvas.restore()
         paint.color = android.graphics.Color.rgb(245, 91, 0)
-        canvas.drawCircle(size.width * 0.77f, size.height * 0.12f, size.height * 0.15f, paint)
+        val logoStart = size.width * 0.12f
+        val dotCenterX = logoStart + paint.measureText("HOOL") + paint.measureText("I") * 0.5f
+        canvas.drawCircle(dotCenterX, size.height * 0.12f, size.height * 0.15f, paint)
     }
 }
 
