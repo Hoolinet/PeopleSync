@@ -42,8 +42,8 @@ android {
             )
         }
     }
-    defaultConfig.buildConfigField("String", "TELEGRAM_API_ID", "\"\u0024{providers.gradleProperty("telegramApiId").orElse("").get()}\"")
-    defaultConfig.buildConfigField("String", "TELEGRAM_API_HASH", "\"\u0024{providers.gradleProperty("telegramApiHash").orElse("").get()}\"")
+    defaultConfig.buildConfigField("String", "TELEGRAM_API_ID", "\"${providers.gradleProperty("telegramApiId").orElse("").get()}\"")
+    defaultConfig.buildConfigField("String", "TELEGRAM_API_HASH", "\"${providers.gradleProperty("telegramApiHash").orElse("").get()}\"")
 }
 kotlin {
     jvmToolchain(17)
