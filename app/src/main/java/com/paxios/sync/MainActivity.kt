@@ -386,7 +386,6 @@ private fun PeopleSyncScreen(
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    val contactRefreshRunnable = remember { Runnable { refreshBirthdaysAndDetectChanges() } }
     var hasReadContactsPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -435,6 +434,9 @@ private fun PeopleSyncScreen(
             birthdaySnapshotPrefs.edit().putString("snapshot", updated.toString()).apply()
         }
         phoneBirthdays = refreshed
+    }
+    val contactRefreshRunnable = remember {
+        Runnable { refreshBirthdaysAndDetectChanges() }
     }
     DisposableEffect(context, hasReadContactsPermission) {
         val observer = if (hasReadContactsPermission) object : ContentObserver(mainHandler) {
