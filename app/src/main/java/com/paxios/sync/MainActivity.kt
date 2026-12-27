@@ -1315,20 +1315,21 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
         paint.getTextBounds("H", 0, 1, hBounds)
         // Center the main capital H vertically; footer labels align to this same centerline.
         val baseline = size.height / 2f - (hBounds.top + hBounds.bottom) / 2f
-        val logoStart = size.width * 0.12f
+        // Leave a clear upper-left pocket for DEV so it never clips or touches the H.
+        val logoStart = size.width * 0.16f
         val wordSize = paint.textSize
         val lBounds = android.graphics.Rect()
         paint.getTextBounds("l", 0, 1, lBounds)
-        // The wordmark uses lowercase "oo" and a dotless final i; the orange dot sits precisely above the lowercase l.
+        // The orange accent is centered over the lowercase l; keep the final i dotless.
         val lAdvance = paint.measureText("Hoo")
         val dotCenterX = logoStart + lAdvance + (lBounds.left + lBounds.right) / 2f
-        val dotRadius = wordSize * 0.17f
-        val dotCenterY = baseline + lBounds.top - dotRadius - wordSize * 0.035f
-        canvas.drawText("Hoolı", logoStart, baseline, paint) // Dotless final i: the orange dot is the only accent above the wordmark.
-        paint.textSize = size.height * 0.27f
+        val dotRadius = wordSize * 0.12f
+        val dotCenterY = baseline + lBounds.top - dotRadius - wordSize * 0.045f
+        canvas.drawText("Hoolı", logoStart, baseline, paint)
+        paint.textSize = size.height * 0.24f
         canvas.save()
-        canvas.rotate(-38f, size.width * 0.12f, size.height * 0.27f)
-        canvas.drawText("DEV", size.width * 0.005f, size.height * 0.30f, paint)
+        canvas.rotate(-38f, size.width * 0.08f, size.height * 0.32f)
+        canvas.drawText("DEV", size.width * 0.002f, size.height * 0.42f, paint)
         canvas.restore()
         paint.color = android.graphics.Color.rgb(245, 91, 0)
         canvas.drawCircle(dotCenterX, dotCenterY, dotRadius, paint)
