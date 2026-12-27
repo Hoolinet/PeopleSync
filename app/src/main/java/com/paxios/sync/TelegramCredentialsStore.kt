@@ -18,6 +18,8 @@ object TelegramCredentialsStore {
     private const val PREFS = "people_sync_secure"
     private const val VALUE = "telegram_credentials"
     private const val DB_KEY_VALUE = "tdlib_database_key"
+    private const val PHONE_VALUE = "telegram_phone"
+    private const val REMEMBER_VALUE = "remember_telegram"
     private const val KEY_ALIAS = "people_sync_telegram_credentials_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_LENGTH = 12
@@ -58,6 +60,33 @@ object TelegramCredentialsStore {
     }
 
 
+    fun savePhone(context: Context, phone: String): Boolean = try {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(phone.toByteArray(Charsets.UTF_8))
+        val packed = ByteBuffer.allocate(cipher.iv.size + encrypted.size).put(cipher.iv).put(encrypted).array()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(PHONE_VALUE, Base64.encodeToString(packed, Base64.NO_WRAP)).commit()
+    } catch (_: Exception) { false }
+
+    fun loadPhone(context: Context): String = try {
+        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PHONE_VALUE, null)
+            ?: return ""
+        val packed = Base64.decode(encoded, Base64.NO_WRAP)
+        val buffer = ByteBuffer.wrap(packed)
+        val iv = ByteArray(IV_LENGTH).also { buffer.get(it) }
+        val ciphertext = ByteArray(buffer.remaining()).also { buffer.get(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        cipher.doFinal(ciphertext).toString(Charsets.UTF_8)
+    } catch (_: Exception) { "" }
+
+    fun setRemembered(context: Context, remembered: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(REMEMBER_VALUE, remembered).apply()
+    }
+
+    fun isRemembered(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(REMEMBER_VALUE, false)
     fun getOrCreateDatabaseKey(context: Context): ByteArray {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saved = prefs.getString(DB_KEY_VALUE, null)
@@ -84,7 +113,7 @@ object TelegramCredentialsStore {
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(VALUE).commit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(VALUE).remove(PHONE_VALUE).remove(REMEMBER_VALUE).commit()
     }
 
     private fun getOrCreateKey(): SecretKey {
