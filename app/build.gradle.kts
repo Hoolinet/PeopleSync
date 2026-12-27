@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 42
-        versionName = "0.5.28"
+        versionCode = 43
+        versionName = "0.5.29"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
