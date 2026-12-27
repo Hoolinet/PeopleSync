@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 hasPermissions = ::hasPermissions,
                 loadPhone = { TelegramCredentialsStore.loadPhone(this) },
                 loadPhoneBirthdays = ::loadPhoneBirthdays,
+                loadCalendarReminderStatuses = ::loadCalendarReminderStatuses,
                 updateCalendarBirthday = ::upsertCalendarBirthday,
                 savePhone = { phone -> TelegramCredentialsStore.savePhone(this, phone) },
                 isRemembered = { TelegramCredentialsStore.isRemembered(this) },
@@ -91,24 +92,87 @@ class MainActivity : ComponentActivity() {
 
     private fun loadPhoneBirthdays(): List<Birthday> {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-        val result = mutableListOf<Birthday>()
+        data class Candidate(val contactId: Long, val rawId: Long, val version: Long, val name: String, val phone: String, val date: LocalDate)
+        val rawVersions = mutableMapOf<Long, Long>()
+        contentResolver.query(
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.VERSION),
+            "${ContactsContract.RawContacts.DELETED}=0", null, null
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.RawContacts._ID)
+            val versionCol = cursor.getColumnIndexOrThrow(ContactsContract.RawContacts.VERSION)
+            while (cursor.moveToNext()) rawVersions[cursor.getLong(idCol)] = cursor.getLong(versionCol)
+        }
+        val candidates = mutableListOf<Candidate>()
         val selection = "${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
         val args = arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
-        contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.CommonDataKinds.Event.START_DATE), selection, args, null)?.use { cursor ->
+        contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.RAW_CONTACT_ID, ContactsContract.Data.DATA_VERSION, ContactsContract.CommonDataKinds.Event.START_DATE),
+            selection, args, null
+        )?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
+            val rawIdCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.RAW_CONTACT_ID)
+            val versionCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA_VERSION)
             val dateCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE)
             while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                val raw = cursor.getString(dateCol).orEmpty()
-                val date = parseBirthdayDate(raw) ?: continue
+                val contactId = cursor.getLong(idCol)
+                val rawId = cursor.getLong(rawIdCol)
+                val date = parseBirthdayDate(cursor.getString(dateCol).orEmpty()) ?: continue
                 var name = "Контакт"
-                contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.DISPLAY_NAME), "${ContactsContract.Contacts._ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
+                contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.DISPLAY_NAME),
+                    "${ContactsContract.Contacts._ID}=?", arrayOf(contactId.toString()), null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
                 var phone = ""
-                contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) phone = c.getString(0).orEmpty() }
-                result.add(Birthday(name, date, phone))
+                contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?", arrayOf(contactId.toString()), null)?.use { c -> if (c.moveToFirst()) phone = c.getString(0).orEmpty() }
+                candidates.add(Candidate(contactId, rawId, rawVersions[rawId] ?: 0L, name, phone, date))
             }
         }
-        return result.distinctBy { normalize(it.name) + "|" + it.date.monthValue + "|" + it.date.dayOfMonth + "|" + it.phone }.sortedBy { nextBirthdayDate(it.date) }
+        // A Samsung/Google aggregate can retain an obsolete birthday in another raw-contact row.
+        // Keep only the newest raw-contact version for each aggregate contact, then deduplicate by identity.
+        return candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
+            rows.maxWithOrNull(compareBy<Candidate> { it.version }.thenBy { it.rawId } )?.let { Birthday(it.name, it.date, it.phone) }
+        }.groupBy { birthdayIdentity(it) }.values.mapNotNull { it.firstOrNull() }
+            .sortedBy { nextBirthdayDate(it.date) }
+    }
+
+    private fun loadCalendarReminderStatuses(birthdays: List<Birthday>): Map<String, Boolean> {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyMap()
+        data class EventRow(val id: Long, val title: String, val description: String, val start: Long, val rule: String)
+        val events = mutableListOf<EventRow>()
+        contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DESCRIPTION,
+                CalendarContract.Events.DTSTART, CalendarContract.Events.RRULE),
+            "${CalendarContract.Events.DELETED}=0", null, null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) events.add(EventRow(
+                cursor.getLong(0), cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty(),
+                cursor.getLong(3), cursor.getString(4).orEmpty()
+            ))
+        }
+        val reminderEventIds = mutableSetOf<Long>()
+        contentResolver.query(CalendarContract.Reminders.CONTENT_URI,
+            arrayOf(CalendarContract.Reminders.EVENT_ID, CalendarContract.Reminders.METHOD), null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val method = cursor.getInt(1)
+                if (method == CalendarContract.Reminders.METHOD_ALERT || method == CalendarContract.Reminders.METHOD_DEFAULT) reminderEventIds.add(cursor.getLong(0))
+            }
+        }
+        return birthdays.associate { birthday ->
+            val name = normalize(birthday.name)
+            val match = events.firstOrNull { event ->
+                val title = normalize(event.title)
+                val ownMarker = event.description.startsWith("PeopleSync:$name:")
+                val titleMatch = title == name || title == normalize("День рождения: ${birthday.name}") ||
+                    (title.contains(name) && (title.contains("деньрождения") || title.contains("др") || title.contains("birthday")))
+                val eventDate = runCatching { java.time.Instant.ofEpochMilli(event.start).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                val dateMatch = event.rule.contains("FREQ=YEARLY", true) ||
+                    (eventDate?.monthValue == birthday.date.monthValue && eventDate.dayOfMonth == birthday.date.dayOfMonth)
+                (ownMarker || titleMatch) && dateMatch
+            }
+            birthdayIdentity(birthday) to (match != null && reminderEventIds.contains(match.id))
+        }
     }
 
     private fun hasPermissions(requireCalendar: Boolean): Boolean {
@@ -315,6 +379,7 @@ private fun PeopleSyncScreen(
     hasPermissions: (Boolean) -> Boolean,
     loadPhone: () -> String,
     loadPhoneBirthdays: () -> List<Birthday>,
+    loadCalendarReminderStatuses: (List<Birthday>) -> Map<String, Boolean>,
     updateCalendarBirthday: (Birthday) -> Boolean,
     savePhone: (String) -> Boolean,
     isRemembered: () -> Boolean,
@@ -324,7 +389,13 @@ private fun PeopleSyncScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val uiPrefs = remember { context.getSharedPreferences("people_sync_ui", android.content.Context.MODE_PRIVATE) }
     val licensePrefs = remember { context.getSharedPreferences("people_sync_license", android.content.Context.MODE_PRIVATE) }
-    var premiumActivated by remember { mutableStateOf(licensePrefs.getBoolean("premium_activated", false)) }
+    // Each app release requires a fresh Premium key entry; an update must not silently bypass the access screen.
+    var premiumActivated by remember {
+        mutableStateOf(
+            licensePrefs.getBoolean("premium_activated", false) &&
+                licensePrefs.getString("activated_version", "") == BuildConfig.VERSION_NAME
+        )
+    }
     var licenseScreen by remember { mutableStateOf(false) }
     var licenseInput by remember { mutableStateOf("") }
     var licenseError by remember { mutableStateOf("") }
@@ -344,6 +415,10 @@ private fun PeopleSyncScreen(
     var report by remember { mutableStateOf("") }
     var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
+    var calendarReminderStatuses by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var hasReadCalendarPermission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
+    }
     var calendarChanges by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     val calendarPendingPrefs = remember { context.getSharedPreferences("people_sync_calendar_pending", android.content.Context.MODE_PRIVATE) }
     val birthdaySnapshotPrefs = remember { context.getSharedPreferences("people_sync_birthday_snapshot", android.content.Context.MODE_PRIVATE) }
@@ -470,6 +545,11 @@ private fun PeopleSyncScreen(
     LaunchedEffect(activePage) {
         if (activePage == "birthdays") refreshBirthdaysAndDetectChanges()
     }
+    LaunchedEffect(phoneBirthdays, activePage, hasReadCalendarPermission) {
+        if (activePage == "birthdays" && hasReadCalendarPermission) {
+            calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+        }
+    }
     // Do not initialize TDLib during Activity startup. Its native library can
     // terminate the process on some devices when restoring a saved session.
     // The saved phone remains in the field; the user starts Telegram explicitly.
@@ -520,6 +600,7 @@ private fun PeopleSyncScreen(
     }
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        hasReadCalendarPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
         if (result[Manifest.permission.READ_CALENDAR] == true && result[Manifest.permission.WRITE_CALENDAR] == true) {
             if (calendarUpdatePermissionPending) {
                 val target = selectedCalendarUpdate
@@ -531,7 +612,8 @@ private fun PeopleSyncScreen(
                         pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
                         calendarPendingPrefs.edit().putString("items", array.toString()).apply()
                     }
-                    Toast.makeText(context, if (success) "Напоминание обновлено." else "Не удалось обновить напоминание.", Toast.LENGTH_LONG).show()
+                    if (success) calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                    Toast.makeText(context, if (success) "Напоминание добавлено или обновлено." else "Не удалось добавить напоминание.", Toast.LENGTH_LONG).show()
                 }
                 selectedCalendarUpdate = null
                 calendarUpdatePermissionPending = false
@@ -620,7 +702,7 @@ private fun PeopleSyncScreen(
                                 .digest(normalized.toByteArray(Charsets.UTF_8))
                                 .joinToString("") { "%02x".format(it) }
                             if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
-                                licensePrefs.edit().putBoolean("premium_activated", true).apply()
+                                licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
                                 premiumActivated = true
                                 licenseScreen = false
                                 licenseInput = ""
@@ -1072,22 +1154,32 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                     }
                                     if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
                                     Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
-                                    val pendingCalendar = pendingCalendarChanges.firstOrNull { birthdayIdentity(it) == birthdayIdentity(person) }
-                                    if (pendingCalendar != null) {
-                                        Spacer(Modifier.height(8.dp))
+                                    val personKey = birthdayIdentity(person)
+                                    val pendingCalendar = pendingCalendarChanges.firstOrNull { birthdayIdentity(it) == personKey }
+                                    val reminderInstalled = calendarReminderStatuses[personKey] == true
+                                    Spacer(Modifier.height(8.dp))
+                                    if (reminderInstalled && pendingCalendar == null) {
+                                        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Text("✓", color = Color(0xFF2E9D50), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Напоминание установлено", color = if (darkTheme) Color(0xFF8FE0A7) else Color(0xFF267A3B), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    } else {
                                         OutlinedButton(
                                             onClick = {
-                                                selectedCalendarUpdate = pendingCalendar
+                                                val target = pendingCalendar ?: person
+                                                selectedCalendarUpdate = target
                                                 val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
                                                 if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
-                                                    val success = updateCalendarBirthday(pendingCalendar)
+                                                    val success = updateCalendarBirthday(target)
                                                     if (success) {
-                                                        pendingCalendarChanges = pendingCalendarChanges.filterNot { birthdayIdentity(it) == birthdayIdentity(pendingCalendar) }
+                                                        pendingCalendarChanges = pendingCalendarChanges.filterNot { birthdayIdentity(it) == personKey }
                                                         val array = JSONArray()
                                                         pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
                                                         calendarPendingPrefs.edit().putString("items", array.toString()).apply()
+                                                        calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
                                                     }
-                                                    Toast.makeText(context, if (success) "Напоминание обновлено." else "Не удалось обновить напоминание.", Toast.LENGTH_LONG).show()
+                                                    Toast.makeText(context, if (success) "Напоминание добавлено или обновлено." else "Не удалось добавить напоминание.", Toast.LENGTH_LONG).show()
                                                     selectedCalendarUpdate = null
                                                 } else {
                                                     calendarUpdatePermissionPending = true
@@ -1096,7 +1188,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                             },
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(18.dp)
-                                        ) { Text("Обновить напоминание") }
+                                        ) { Text(if (pendingCalendar != null) "Обновить напоминание" else "Добавить напоминание") }
                                     }
                                     if (isToday) {
                                         Spacer(Modifier.height(8.dp))
