@@ -402,6 +402,34 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                         }
                     }
                 }
+                } else if (activePage == "guide") {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                            Text("Инструкция пользователя", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Text("Как начать работу с People Sync", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(16.dp))
+                            Text("1. Подключите Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("На вкладке «Синхронизация» укажите номер телефона в международном формате и нажмите «Подключить Telegram». Введите код подтверждения, а при запросе — пароль двухэтапной проверки. Если включено «Запомнить меня», приложение сохранит данные сессии на этом телефоне. Коды и пароли авторизации приложение не сохраняет.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text("2. Разрешите доступ к контактам", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Для поиска совпадений приложение попросит разрешение читать телефонную книгу. Разрешение на запись нужно, чтобы добавить найденные дни рождения в карточки контактов.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text("3. Запустите сканирование", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Нажмите «Сканировать и синхронизировать». People Sync сравнит международные номера телефонов из вашей книги с доступными контактами Telegram. Во время проверки отображаются этап и прогресс. По завершении вы увидите количество найденных дат.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text("4. Перенесите даты рождения", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Найденные даты не записываются автоматически. Проверьте результат и нажмите «Перенести даты». Уже существующие даты рождения не перезаписываются, а неоднозначные совпадения пропускаются.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text("5. Создайте напоминания — по желанию", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("После переноса можно отдельно согласиться на создание ежегодных событий в календаре. Потребуется разрешение на календарь. Событие создаётся на день рождения с 09:00 до 10:00 и напоминанием в момент события. Можно выбрать «Не сейчас».", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text("6. Посмотрите ближайшие дни рождения", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Откройте меню → «Ближайшие дни рождения». Дни рождения, выпадающие на сегодня, выделяются зелёным. Кнопка «Поздравить» открывает варианты связи: Telegram, WhatsApp, MAX, СМС и звонок. Сообщение не отправляется и звонок не совершается без вашего действия.", color = Muted, fontSize = 13.sp)
+                            Spacer(Modifier.height(14.dp))
+                            Text("Важно знать", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("• Telegram может скрывать номера и даты рождения настройками приватности — такие данные приложение получить не сможет.\n• Наличие номера в WhatsApp и MAX автоматически достоверно проверить нельзя.\n• Для MAX номер копируется в буфер обмена, после чего контакт можно найти вручную.\n• Если отключить «Запомнить меня», сохранённые данные входа будут очищены.", color = Muted, fontSize = 13.sp)
+                        }
+                    }
                 } else {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
