@@ -323,6 +323,12 @@ private fun PeopleSyncScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val uiPrefs = remember { context.getSharedPreferences("people_sync_ui", android.content.Context.MODE_PRIVATE) }
+    val licensePrefs = remember { context.getSharedPreferences("people_sync_license", android.content.Context.MODE_PRIVATE) }
+    var premiumActivated by remember { mutableStateOf(licensePrefs.getBoolean("premium_activated", false)) }
+    var licenseScreen by remember { mutableStateOf(false) }
+    var licenseInput by remember { mutableStateOf("") }
+    var licenseError by remember { mutableStateOf("") }
+
     var darkTheme by remember { mutableStateOf(uiPrefs.getBoolean("dark_theme", false)) }
     val uiNavy = if (darkTheme) Color(0xFFE7EEFF) else Navy
     val uiBlue = if (darkTheme) Color(0xFF79A9FF) else Blue
@@ -526,6 +532,100 @@ private fun PeopleSyncScreen(
             status = "Для создания напоминаний нужно разрешить доступ к календарю."
         }
     }
+    if (!premiumActivated) {
+        MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale, surface = Color.White)) {
+            Surface(modifier = Modifier.fillMaxSize(), color = Pale) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 32.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("People Sync", color = Navy, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("Важные события рядом", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
+                    Spacer(Modifier.height(34.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Text("Бесплатная версия", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("С рекламой", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                            Spacer(Modifier.height(14.dp))
+                            OutlinedButton(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                Text("Скоро")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Text("PREMIUM", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Полный доступ", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+                            Text("Без рекламы · По персональному ключу", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                            Spacer(Modifier.height(14.dp))
+                            Button(onClick = { licenseScreen = true; licenseError = "" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                Text("Активировать Premium")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Text("Выберите способ доступа", color = Muted, fontSize = 11.sp)
+                }
+            }
+            if (licenseScreen) {
+                AlertDialog(
+                    onDismissRequest = { licenseScreen = false; licenseInput = ""; licenseError = "" },
+                    title = { Text("Активация Premium") },
+                    text = {
+                        Column {
+                            Text("Введите персональный ключ доступа.")
+                            Spacer(Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = licenseInput,
+                                onValueChange = { licenseInput = it.uppercase(Locale.ROOT); licenseError = "" },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                placeholder = { Text("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX") },
+                                visualTransformation = PasswordVisualTransformation()
+                            )
+                            if (licenseError.isNotBlank()) {
+                                Text(licenseError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(normalized.toByteArray(Charsets.UTF_8))
+                                .joinToString("") { "%02x".format(it) }
+                            if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
+                                licensePrefs.edit().putBoolean("premium_activated", true).apply()
+                                premiumActivated = true
+                                licenseScreen = false
+                                licenseInput = ""
+                            } else {
+                                licenseError = "Ключ не распознан. Проверьте ввод."
+                            }
+                        }) { Text("Активировать") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" }) { Text("Назад") }
+                    }
+                )
+            }
+        }
+        return
+    }
+
     MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy) else lightColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy)) {
         Scaffold(containerColor = uiBackground, bottomBar = {
             Surface(color = uiCard, tonalElevation = 6.dp, shadowElevation = 8.dp) {
