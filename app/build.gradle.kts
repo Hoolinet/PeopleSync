@@ -19,6 +19,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+    buildTypes {
+        getByName("debug") {
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
     defaultConfig.buildConfigField("String", "TELEGRAM_API_ID", "\"${providers.gradleProperty("telegramApiId").orElse("").get()}\"")
     defaultConfig.buildConfigField("String", "TELEGRAM_API_HASH", "\"${providers.gradleProperty("telegramApiHash").orElse("").get()}\"")
 }
