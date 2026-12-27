@@ -9,6 +9,7 @@ import org.drinkless.tdlib.TdApi
 import java.io.File
 import java.time.LocalDate
 import java.util.Locale
+import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
 
 class TelegramManager(private val context: Context) {
@@ -145,8 +146,17 @@ class TelegramManager(private val context: Context) {
             try {
                 onProgress(2, "Читаем телефонную книгу…")
                 val local = readPhoneContacts()
-                val byPhone = local.groupBy { it.second }
-                onProgress(5, "Найдено номеров в телефоне: ${local.size}. Загружаем контакты Telegram…")
+                val checkedKeys = loadCheckedPhoneKeys()
+                val newLocal = local.filter { phoneKey(it.second) !in checkedKeys }
+                val byPhone = newLocal.groupBy { it.second }
+                val candidatePhones = newLocal.map { it.second }.toSet()
+                if (candidatePhones.isEmpty()) {
+                    scanRunning.set(false)
+                    onProgress(100, "Новых контактов нет.")
+                    onResult(emptyList(), "Новых контактов для проверки нет. Все текущие номера уже проверялись ранее.")
+                    return@Thread
+                }
+                onProgress(5, "Новых номеров для проверки: ${candidatePhones.size}. Загружаем контакты Telegram…")
                 active.send(TdApi.GetContacts()) { response ->
                     if (response is TdApi.Error) {
                         scanRunning.set(false)
@@ -162,17 +172,17 @@ class TelegramManager(private val context: Context) {
                     val found = mutableListOf<Birthday>()
                     if (ids.isEmpty()) {
                         scanRunning.set(false)
-                        onResult(emptyList(), "В списке Telegram нет контактов.")
+                        onResult(emptyList(), "В списке Telegram нет контактов. Новые номера не отмечены как проверенные.")
                         return@send
                     }
-                    onProgress(8, "Получено контактов Telegram: ${ids.size}. Сверяем номера…")
+                    onProgress(8, "Проверяем ${candidatePhones.size} новых номеров среди ${ids.size} контактов Telegram…")
                     val lock = Any()
                     val maxInFlight = 3
                     var nextIndex = 0
                     var inFlight = 0
                     var completed = 0
                     var rateLimited = false
-                    var finished = false
+                    var hadErrors = false
                     val finishOnce = AtomicBoolean(false)
                     fun currentFound(): List<Birthday> =
                         synchronized(found) { found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }.sortedBy { it.name.lowercase(Locale.ROOT) } }
@@ -192,10 +202,12 @@ class TelegramManager(private val context: Context) {
                         val result = currentFound()
                         if (rateLimited) {
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Пауза: Telegram ограничил частоту запросов.")
-                            onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из ${ids.size}. Найдено дат: ${result.size}. Подождите и повторите сканирование.")
+                            onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из ${ids.size}. Новые номера пока не отмечены как проверенные. Найдено дат: ${result.size}.")
                         } else {
+                            if (!hadErrors) saveCheckedPhoneKeys(candidatePhones)
                             onProgress(100, "Сканирование завершено.")
-                            onResult(result, "Проверено контактов Telegram: ${ids.size}. Найдено доступных дат рождения: ${result.size}.")
+                            val savedMessage = if (hadErrors) "Из-за ошибок Telegram новые номера не отмечены как полностью проверенные. " else "Проверенные номера сохранены. "
+                            onResult(result, savedMessage + "Проверено контактов Telegram: ${ids.size}. Новых номеров: ${candidatePhones.size}. Найдено доступных дат рождения: ${result.size}.")
                         }
                     }
                     lateinit var scheduleMore: () -> Unit
@@ -211,6 +223,7 @@ class TelegramManager(private val context: Context) {
                         if (shouldFinish) finishScan() else if (!reportPausedIfReady()) scheduleMore()
                     }
                     fun markRateLimit(error: TdApi.Error) {
+                        hadErrors = true
                         if (error.code == 429 || error.message.contains("FLOOD_WAIT", true) || error.message.contains("Too Many Requests", true)) {
                             synchronized(lock) { rateLimited = true }
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Telegram попросил снизить частоту запросов…")
@@ -264,6 +277,24 @@ class TelegramManager(private val context: Context) {
                 onResult(emptyList(), "Ошибка сканирования: " + (error.message ?: error.javaClass.simpleName))
             }
         }, "PeopleSync-contact-scan").start()
+    }
+
+    private fun phoneKey(phone: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(phone.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private fun loadCheckedPhoneKeys(): Set<String> =
+        context.getSharedPreferences("people_sync_scan_state", Context.MODE_PRIVATE)
+            .getStringSet("checked_phone_hashes", emptySet())
+            ?.toSet() ?: emptySet()
+
+    private fun saveCheckedPhoneKeys(phones: Set<String>) {
+        if (phones.isEmpty()) return
+        val prefs = context.getSharedPreferences("people_sync_scan_state", Context.MODE_PRIVATE)
+        val merged = (prefs.getStringSet("checked_phone_hashes", emptySet()) ?: emptySet()).toMutableSet()
+        merged.addAll(phones.map { phoneKey(it) })
+        prefs.edit().putStringSet("checked_phone_hashes", merged).apply()
     }
 
     private fun readPhoneContacts(): List<Triple<String, String, String>> {
