@@ -14,6 +14,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -256,7 +258,7 @@ private fun PeopleSyncScreen(
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale)) {
         Scaffold(containerColor = Pale) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(18.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(18.dp)) {
                 Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
                 Text("Телефонная книга · Календарь", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(16.dp))
@@ -294,7 +296,7 @@ private fun PeopleSyncScreen(
                             telegramInput = ""
                         }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
                         Text(telegramStatus, color = Muted, fontSize = 11.sp)
-                        if (telegramManager.isAuthorized()) {
+                        if (telegramStatus.startsWith("Telegram подключён")) {
                             Button(onClick = {
                                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
                                     telegramManager.scanPhonebook { found, message ->
@@ -343,7 +345,7 @@ private fun PeopleSyncScreen(
                 Spacer(Modifier.height(12.dp))
                 Text("Даты для переноса: ${entries.size}", color = Navy, fontWeight = FontWeight.SemiBold)
                 Text(status, color = Muted, fontSize = 12.sp)
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(entries) { item ->
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp)) {
