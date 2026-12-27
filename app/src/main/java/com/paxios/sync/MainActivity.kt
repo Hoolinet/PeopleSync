@@ -448,16 +448,19 @@ private fun PeopleSyncScreen(
                 Column {
                     HorizontalDivider(color = Color(0xFFE5EAF2))
                     Row(
-                        Modifier.fillMaxWidth().clickable {
-                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
-                            catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
-                        }.padding(horizontal = 20.dp, vertical = 10.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                     ) {
-                        Text("Автор", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        Text("  |  ", color = Muted, fontSize = 11.sp)
-                        HooliAuthorLogo(Modifier.width(132.dp).height(42.dp))
+                        Text("Author", color = Color(0xFF9AA2AD), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text("  |  ", color = Color(0xFFC6CBD3), fontSize = 11.sp)
+                        HooliAuthorLogo(
+                            Modifier.width(112.dp).height(38.dp).clickable {
+                                try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
+                                catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
+                            }
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text("Все права защищены © 2027", color = Color(0xFF9299A3), fontSize = 9.sp)
                     }
                 }
             }
