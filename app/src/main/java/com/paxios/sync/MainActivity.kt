@@ -509,16 +509,33 @@ private fun PeopleSyncScreen(
                 }
                 Spacer(Modifier.height(16.dp))
                 if (activePage == "sync") {
+                val connected = telegramStatus.startsWith("Telegram подключён")
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Подключение Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
-                        Text("Подключите свой аккаунт Telegram. Ключи приложения уже настроены в People Sync.", color = Muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(8.dp))
-                        val connected = telegramStatus.startsWith("Telegram подключён")
-                        if (connected) {
-                            Text("Telegram подключён.", color = Navy, fontWeight = FontWeight.Medium)
-                            if (rememberMe) Text("Вход сохранён на этом телефоне.", color = Muted, fontSize = 12.sp)
-                        } else {
+                    if (connected) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = Color(0xFFE7F5E9),
+                                shape = MaterialTheme.shapes.extraLarge,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                    Text("✓", color = Color(0xFF238443), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Telegram подключён", color = Color(0xFF238443), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                if (rememberMe) Text("Вход сохранён на этом телефоне", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                    } else {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Подключение Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Подключите свой аккаунт Telegram. Ключи приложения уже настроены в People Sync.", color = Muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
                             OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = it }, label = { Text("Номер телефона (+код страны)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Checkbox(checked = rememberMe, onCheckedChange = { value ->
@@ -542,16 +559,19 @@ private fun PeopleSyncScreen(
                                     telegramManager.start(telegramPhone) { message -> mainHandler.post { telegramStatus = message } }
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Подключить Telegram") }
+                            val authInputNeeded = telegramStatus.contains("Введите код") ||
+                                telegramStatus.contains("Введите пароль") ||
+                                telegramStatus.contains("адрес электронной") ||
+                                telegramStatus.contains("Введите значение")
+                            if (authInputNeeded) {
+                                OutlinedTextField(value = telegramInput, onValueChange = { telegramInput = it }, label = { Text("Код / пароль / email при запросе") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                                Button(onClick = {
+                                    telegramManager.submitAuthInput(telegramInput) { message -> mainHandler.post { telegramStatus = message } }
+                                    telegramInput = ""
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
+                            }
+                            Text(telegramStatus, color = Muted, fontSize = 11.sp)
                         }
-                        val authInputNeeded = !connected && (telegramStatus.contains("Введите код") || telegramStatus.contains("Введите пароль") || telegramStatus.contains("адрес электронной") || telegramStatus.contains("Введите значение"))
-                        if (authInputNeeded) {
-                            OutlinedTextField(value = telegramInput, onValueChange = { telegramInput = it }, label = { Text("Код / пароль / email при запросе") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                            Button(onClick = {
-                                telegramManager.submitAuthInput(telegramInput) { message -> mainHandler.post { telegramStatus = message } }
-                                telegramInput = ""
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
-                        }
-                        Text(telegramStatus, color = Muted, fontSize = 11.sp)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
