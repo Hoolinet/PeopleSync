@@ -386,6 +386,7 @@ private fun PeopleSyncScreen(
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val contactRefreshRunnable = remember { Runnable { refreshBirthdaysAndDetectChanges() } }
     var hasReadContactsPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
@@ -438,8 +439,8 @@ private fun PeopleSyncScreen(
     DisposableEffect(context, hasReadContactsPermission) {
         val observer = if (hasReadContactsPermission) object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean) {
-                mainHandler.removeCallbacksAndMessages(null)
-                mainHandler.postDelayed({ refreshBirthdaysAndDetectChanges() }, 350L)
+                mainHandler.removeCallbacks(contactRefreshRunnable)
+                mainHandler.postDelayed(contactRefreshRunnable, 500L)
             }
         } else null
         // Contact providers may notify either the aggregate Contacts URI or individual Data rows.
@@ -450,11 +451,20 @@ private fun PeopleSyncScreen(
         onDispose {
             observer?.let {
                 context.contentResolver.unregisterContentObserver(it)
-                mainHandler.removeCallbacksAndMessages(null)
+                mainHandler.removeCallbacks(contactRefreshRunnable)
             }
         }
     }
-    LaunchedEffect(Unit) { refreshBirthdaysAndDetectChanges() }
+    // Samsung and some OEM contact providers can miss ContentObserver notifications.
+    // Reconcile the live phonebook periodically while the app is open, and immediately
+    // when the app/page is entered. This keeps the birthday list sourced from Contacts.
+    LaunchedEffect(Unit) {
+        refreshBirthdaysAndDetectChanges()
+        while (true) {
+            kotlinx.coroutines.delay(10_000L)
+            refreshBirthdaysAndDetectChanges()
+        }
+    }
     LaunchedEffect(activePage) {
         if (activePage == "birthdays") refreshBirthdaysAndDetectChanges()
     }
