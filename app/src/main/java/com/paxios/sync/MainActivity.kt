@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -270,7 +271,27 @@ private fun PeopleSyncScreen(
         } else status = "Для создания напоминаний нужно разрешить доступ к календарю."
     }
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale)) {
-        Scaffold(containerColor = Pale) { padding ->
+        Scaffold(containerColor = Pale, bottomBar = {
+            Surface(color = Color.White, tonalElevation = 6.dp, shadowElevation = 8.dp) {
+                Column {
+                    HorizontalDivider(color = Color(0xFFE5EAF2))
+                    Row(Modifier.fillMaxWidth().clickable {
+                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
+                        catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
+                    }.padding(horizontal = 20.dp, vertical = 13.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Surface(color = Color(0xFFEAF1FC), shape = MaterialTheme.shapes.medium) {
+                            Text("H", color = Blue, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp))
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Разработчик", color = Muted, fontSize = 10.sp)
+                            Text("Долина Hooli", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        }
+                        Text("©  ·  Telegram", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+        }) { padding ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(18.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Column {
@@ -282,6 +303,7 @@ private fun PeopleSyncScreen(
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(text = { Text("Синхронизация") }, onClick = { activePage = "sync"; menuExpanded = false })
                             DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
+                            DropdownMenuItem(text = { Text("Инструкция") }, onClick = { activePage = "guide"; menuExpanded = false })
                         }
                     }
                 }
@@ -476,17 +498,6 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     )
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
-                Spacer(Modifier.height(20.dp))
-                HorizontalDivider(color = Color(0xFFDCE4EF))
-                TextButton(
-                    onClick = {
-                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
-                        catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Разработчик — Долина Hooli ©", color = Muted, fontSize = 12.sp)
-                }
             }
         }
     }
