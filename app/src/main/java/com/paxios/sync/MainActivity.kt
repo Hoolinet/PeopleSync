@@ -369,7 +369,7 @@ private fun PeopleSyncScreen(
             importResult = resultText; report = "Перенос завершён. " + resultText
         }
     }.start()
-}, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Добавление · " + importProgress + "%" else "Добавить дни рождения в телефонную книгу") }
+}, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Добавление · " + importProgress + "%" else "Перенести даты") }
 if (importing || birthdaysImported) {
     LinearProgressIndicator(progress = { importProgress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
     Text(importProgress.toString() + "% · " + if (importing) "Добавление" else "Готово", color = Blue, fontSize = 12.sp)
