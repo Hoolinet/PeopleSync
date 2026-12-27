@@ -22,7 +22,7 @@ class TelegramManager(private val context: Context) {
 
     fun start(idText: String, hash: String, phone: String, status: (String) -> Unit) {
         val id = idText.toIntOrNull()
-        if (id == null || hash.length < 20 || phone.isBlank()) {
+        if (id == null || hash.length < 20) {
             status("Проверьте api_id, api_hash и номер телефона в международном формате.")
             return
         }
@@ -75,11 +75,16 @@ class TelegramManager(private val context: Context) {
                 status("Инициализация Telegram…")
             }
             is TdApi.AuthorizationStateWaitPhoneNumber -> {
-                authStep = "phone"
-                client?.send(TdApi.SetAuthenticationPhoneNumber(phoneNumber, null)) { result ->
-                    if (result is TdApi.Error) status("Не удалось отправить номер: " + result.message)
+                if (phoneNumber.isBlank()) {
+                    authStep = "phone"
+                    status("Введите номер Telegram в международном формате.")
+                } else {
+                    authStep = "phone"
+                    client?.send(TdApi.SetAuthenticationPhoneNumber(phoneNumber, null)) { result ->
+                        if (result is TdApi.Error) status("Не удалось отправить номер: " + result.message)
+                    }
+                    status("Запрашиваем код подтверждения…")
                 }
-                status("Запрашиваем код подтверждения…")
             }
             is TdApi.AuthorizationStateWaitCode -> { authStep = "code"; status("Введите код из Telegram или SMS.") }
             is TdApi.AuthorizationStateWaitPassword -> { authStep = "password"; status("Введите пароль двухэтапной проверки Telegram.") }
@@ -98,6 +103,7 @@ class TelegramManager(private val context: Context) {
         val input = value.trim()
         if (input.isBlank()) { status("Введите значение для продолжения."); return }
         val request: TdApi.Function<*> = when (authStep) {
+            "phone" -> TdApi.SetAuthenticationPhoneNumber(input, null)
             "code" -> TdApi.CheckAuthenticationCode(input)
             "password" -> TdApi.CheckAuthenticationPassword(input)
             "email" -> TdApi.SetAuthenticationEmailAddress(input)
