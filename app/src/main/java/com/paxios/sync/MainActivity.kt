@@ -1361,16 +1361,6 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
                                     Text("СМС", fontWeight = FontWeight.SemiBold)
                                 }
-                                OutlinedButton(onClick = {
-                                    greetingPerson = null
-                                    if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
-                                    else try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits))) }
-                                    catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение телефона.", Toast.LENGTH_LONG).show() }
-                                }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
-                                    Text("Позвонить", fontWeight = FontWeight.SemiBold)
-                                }
                                 Spacer(Modifier.height(4.dp))
                                 TextButton(onClick = { greetingPerson = null }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Отмена", color = uiMuted, fontWeight = FontWeight.Medium)
