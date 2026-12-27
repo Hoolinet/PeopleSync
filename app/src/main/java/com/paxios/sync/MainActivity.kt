@@ -485,7 +485,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Разработчик — Долина Hooli ©  ·  @Vlav90", color = Muted, fontSize = 12.sp)
+                    Text("Разработчик — Долина Hooli ©", color = Muted, fontSize = 12.sp)
                 }
             }
         }
