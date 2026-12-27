@@ -276,10 +276,15 @@ private fun PeopleSyncScreen(
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var hasReadContactsPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        )
+    }
     val latestPhoneBirthdays by rememberUpdatedState(phoneBirthdays)
     val latestImporting by rememberUpdatedState(importing)
-    DisposableEffect(context) {
-        val observer = object : ContentObserver(mainHandler) {
+    DisposableEffect(context, hasReadContactsPermission) {
+        val observer = if (hasReadContactsPermission) object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean) {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
                     val refreshed = loadPhoneBirthdays()
@@ -295,9 +300,15 @@ private fun PeopleSyncScreen(
                     phoneBirthdays = refreshed
                 }
             }
+        } else null
+        // Android throws SecurityException when an observer is registered
+        // before READ_CONTACTS has been granted. Register only after permission.
+        observer?.let {
+            context.contentResolver.registerContentObserver(ContactsContract.Data.CONTENT_URI, true, it)
         }
-        context.contentResolver.registerContentObserver(ContactsContract.Data.CONTENT_URI, true, observer)
-        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+        onDispose {
+            observer?.let { context.contentResolver.unregisterContentObserver(it) }
+        }
     }
     LaunchedEffect(Unit) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
@@ -338,6 +349,8 @@ private fun PeopleSyncScreen(
         })
     }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        hasReadContactsPermission =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         if (result[Manifest.permission.READ_CONTACTS] == true && result[Manifest.permission.WRITE_CONTACTS] == true) performTelegramScan()
         else { scanning = false; status = "Для синхронизации нужны разрешения на чтение и запись контактов." }
     }
