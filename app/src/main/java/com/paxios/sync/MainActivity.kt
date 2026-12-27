@@ -282,13 +282,14 @@ private fun PeopleSyncScreen(
                             OutlinedTextField(value = apiId, onValueChange = { apiId = it.filter(Char::isDigit).take(12) }, label = { Text("api_id") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             OutlinedTextField(value = apiHash, onValueChange = { apiHash = it.trim().take(128) }, label = { Text("api_hash") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Checkbox(checked = rememberMe, onCheckedChange = { rememberMe = it; setRemembered(it) })
+                                Checkbox(checked = rememberMe, onCheckedChange = { value -> rememberMe = value; if (!value) { clearCredentials(); setRemembered(false) } })
                                 Text("Запомнить меня на этом телефоне", color = Navy, fontSize = 12.sp)
                             }
                             Button(onClick = {
                                 credentialsStatus = when {
                                     apiId.isBlank() || apiHash.length < 20 -> "Проверьте api_id и api_hash."
                                     rememberMe && saveCredentials(apiId, apiHash) -> "Ключи надёжно сохранены на этом устройстве."
+                                    !rememberMe -> "Включите «Запомнить меня», чтобы сохранить ключи на телефоне."
                                     else -> "Не удалось сохранить ключи. Проверьте защищённое хранилище."
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Сохранить ключи на телефоне") }
@@ -305,7 +306,7 @@ private fun PeopleSyncScreen(
                             }, modifier = Modifier.fillMaxWidth()) { Text("Подключить Telegram") }
                         }
                         val authInputNeeded = !connected && (telegramStatus.contains("Введите код") || telegramStatus.contains("Введите пароль") || telegramStatus.contains("адрес электронной") || telegramStatus.contains("Введите значение"))
-                        if (authInputNeeded || !rememberMe || editingCredentials) {
+                        if (authInputNeeded) {
                             OutlinedTextField(value = telegramInput, onValueChange = { telegramInput = it }, label = { Text("Код / пароль / email при запросе") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                             Button(onClick = {
                                 telegramManager.submitAuthInput(telegramInput) { message -> mainHandler.post { telegramStatus = message } }
