@@ -40,7 +40,7 @@ object TelegramCredentialsStore {
 
     fun load(context: Context): Pair<String, String>? = try {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(VALUE, null) ?: return null
+            .getString(VALUE, null) ?: throw IllegalStateException("Credentials are not stored")
         val packed = Base64.decode(encoded, Base64.NO_WRAP)
         require(packed.size > IV_LENGTH)
         val buffer = ByteBuffer.wrap(packed)
