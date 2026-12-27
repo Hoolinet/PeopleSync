@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
             contentResolver.query(
                 ContactsContract.Contacts.CONTENT_URI,
                 arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-                "${ContactsContract.Contacts._ID} IN (${contactIds.joinToString(",")})", null, null
+                null, null, null
             )?.use { cursor ->
                 while (cursor.moveToNext()) names[cursor.getLong(0)] = cursor.getString(1).orEmpty()
             }
@@ -172,7 +172,7 @@ class MainActivity : ComponentActivity() {
             contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
-                "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} IN (${contactIds.joinToString(",")})",
+                null,
                 null,
                 "${ContactsContract.CommonDataKinds.Phone.IS_PRIMARY} DESC"
             )?.use { cursor ->
