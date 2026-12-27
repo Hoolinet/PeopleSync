@@ -450,6 +450,7 @@ private fun PeopleSyncScreen(
                             Text(if (scanning) "Сканирование · $scanProgress%" else "Сканировать и синхронизировать")
                         }
                         if (scanning) {
+                            Text("Сканирование контактов…", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             BlueSegmentedProgressBar(progress = scanProgress, animated = true, modifier = Modifier.padding(top = 10.dp))
                             Text("$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         }
@@ -468,6 +469,7 @@ private fun PeopleSyncScreen(
     }.start()
 }, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Добавление · " + importProgress + "%" else "Перенести даты") }
 if (importing || birthdaysImported) {
+    Text(if (importing) "Перенос дат рождения…" else "Перенос завершён", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     BlueSegmentedProgressBar(progress = importProgress, animated = importing, modifier = Modifier.padding(top = 10.dp))
     val checked = (pendingBirthdays.size * importProgress / 100).coerceIn(0, pendingBirthdays.size)
     val elapsedMs = (System.currentTimeMillis() - importStartedAt).coerceAtLeast(1L)
