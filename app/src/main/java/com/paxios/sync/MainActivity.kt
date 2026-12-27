@@ -334,6 +334,8 @@ private fun PeopleSyncScreen(
     var birthdaySearch by remember { mutableStateOf("") }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    val menuPrefs = remember { context.getSharedPreferences("people_sync_ui", android.content.Context.MODE_PRIVATE) }
+    var menuSide by remember { mutableStateOf(menuPrefs.getString("menu_side", "left") ?: "left") }
     var telegramPhone by remember { mutableStateOf(loadPhone()) }
     var rememberMe by remember { mutableStateOf(isRemembered()) }
     var editingCredentials by remember { mutableStateOf(false) }
@@ -513,6 +515,40 @@ private fun PeopleSyncScreen(
                         .padding(horizontal = 18.dp)
                 ) {
                 Spacer(Modifier.height(16.dp))
+                if (activePage == "settings") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 18.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        shape = MaterialTheme.shapes.extraLarge
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Text("Настройки", color = Navy, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text("Кнопка «Меню»", color = Navy, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Выберите, с какой стороны экрана расположить кнопку.", color = Muted, fontSize = 14.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                listOf("left" to "Слева", "right" to "Справа").forEach { (side, label) ->
+                                    val selected = menuSide == side
+                                    OutlinedButton(
+                                        onClick = {
+                                            menuSide = side
+                                            menuPrefs.edit().putString("menu_side", side).apply()
+                                        },
+                                        modifier = Modifier.weight(1f).height(76.dp),
+                                        shape = RoundedCornerShape(18.dp),
+                                        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Blue else Color(0xFFD8DFE9)),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (selected) Blue else Navy)
+                                    ) {
+                                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                            Icon(imageVector = androidx.compose.material.icons.Icons.Default.Menu, contentDescription = null, modifier = Modifier.size(22.dp))
+                                            Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                        }
+                                    }
+                                }
+                            }
+                            Text("Изменение применяется сразу и сохраняется после перезапуска приложения.", color = Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
                 if (activePage == "sync") {
                 val connected = telegramStatus.startsWith("Telegram подключён")
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
@@ -880,14 +916,14 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
                 }
             }
-            Box(Modifier.align(androidx.compose.ui.Alignment.CenterStart)) {
+            Box(Modifier.align(if (menuSide == "right") androidx.compose.ui.Alignment.CenterEnd else androidx.compose.ui.Alignment.CenterStart)) {
                 Surface(
                     modifier = Modifier
                         .width(66.dp)
                         .height(138.dp)
                         .clickable { menuExpanded = !menuExpanded },
                     color = Blue,
-                    shape = RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp),
+                    shape = if (menuSide == "right") RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp),
                     shadowElevation = 12.dp,
                     tonalElevation = 4.dp
                 ) {
@@ -917,6 +953,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     DropdownMenuItem(text = { Text("Синхронизация") }, onClick = { activePage = "sync"; menuExpanded = false })
                     DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
                     DropdownMenuItem(text = { Text("Инструкция") }, onClick = { activePage = "guide"; menuExpanded = false })
+                    DropdownMenuItem(text = { Text("Настройки") }, onClick = { activePage = "settings"; menuExpanded = false })
                 }
             }
             }
