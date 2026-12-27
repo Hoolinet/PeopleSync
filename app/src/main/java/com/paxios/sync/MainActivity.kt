@@ -466,7 +466,7 @@ private fun PeopleSyncScreen(
                             modifier = Modifier.weight(1f),
                             color = Color(0xFF9299A3),
                             fontSize = 7.sp,
-                            textAlign = TextAlign.End,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
                             maxLines = 1,
                             softWrap = false
                         )
