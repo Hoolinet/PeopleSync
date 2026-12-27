@@ -461,7 +461,7 @@ private fun PeopleSyncScreen(
                             }
                         )
                         Spacer(Modifier.weight(1f))
-                        Text("Все права защищены © 2027", color = Color(0xFF9299A3), fontSize = 9.sp)
+                        Text("Все права защищены © 2026–2027", color = Color(0xFF9299A3), fontSize = 9.sp)
                     }
                 }
             }
