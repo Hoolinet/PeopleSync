@@ -487,18 +487,24 @@ private fun PeopleSyncScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(padding).padding(18.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Column {
-                        Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                        Text("Телефонная книга · Календарь", color = Muted, fontSize = 13.sp)
-                    }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Box {
-                        TextButton(onClick = { menuExpanded = true }) { Text("☰ Меню") }
+                        TextButton(
+                            onClick = { menuExpanded = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text("☰ Меню", color = Blue, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(text = { Text("Синхронизация") }, onClick = { activePage = "sync"; menuExpanded = false })
                             DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
                             DropdownMenuItem(text = { Text("Инструкция") }, onClick = { activePage = "guide"; menuExpanded = false })
                         }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
+                        Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                        Text("Все важные даты под рукой", color = Muted, fontSize = 13.sp)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
