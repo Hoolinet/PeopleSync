@@ -19,8 +19,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+    signingConfigs {
+        create("stableDebug") {
+            val keystorePath = System.getenv("PEOPLESYNC_KEYSTORE_PATH")
+                ?: error("PEOPLESYNC_KEYSTORE_PATH is required for stable APK signing")
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("PEOPLESYNC_KEYSTORE_PASSWORD")
+                ?: error("PEOPLESYNC_KEYSTORE_PASSWORD is required")
+            keyAlias = System.getenv("PEOPLESYNC_KEY_ALIAS")
+                ?: error("PEOPLESYNC_KEY_ALIAS is required")
+            keyPassword = System.getenv("PEOPLESYNC_KEY_PASSWORD")
+                ?: error("PEOPLESYNC_KEY_PASSWORD is required")
+        }
+    }
     buildTypes {
         getByName("debug") {
+            signingConfig = signingConfigs.getByName("stableDebug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
