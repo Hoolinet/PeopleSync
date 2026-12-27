@@ -20,10 +20,11 @@ class TelegramManager(private val context: Context) {
     @Volatile private var authStep = "idle"
     private val scanRunning = AtomicBoolean(false)
 
-    fun start(idText: String, hash: String, phone: String, status: (String) -> Unit) {
-        val id = idText.toIntOrNull()
+    fun start(phone: String, status: (String) -> Unit) {
+        val id = BuildConfig.TELEGRAM_API_ID.toIntOrNull()
+        val hash = BuildConfig.TELEGRAM_API_HASH
         if (id == null || hash.length < 20) {
-            status("Проверьте api_id, api_hash и номер телефона в международном формате.")
+            status("Не настроены ключи приложения Telegram. Обратитесь в поддержку People Sync.")
             return
         }
         apiIdValue = id
