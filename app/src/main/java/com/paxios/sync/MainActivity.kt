@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
     private fun loadPhoneBirthdays(): List<Birthday> {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
         val result = mutableListOf<Birthday>()
-        val selection = "${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val selection = "${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
         val args = arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
         contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.CommonDataKinds.Event.START_DATE), selection, args, null)?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
@@ -82,9 +82,9 @@ class MainActivity : ComponentActivity() {
                 val day = match.groupValues[2].toIntOrNull() ?: continue
                 val date = try { LocalDate.of(2000, month, day) } catch (_: Exception) { continue }
                 var name = "Контакт"
-                contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.DISPLAY_NAME), "\${ContactsContract.Contacts._ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
+                contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.DISPLAY_NAME), "${ContactsContract.Contacts._ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
                 var phone = ""
-                contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), "\${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) phone = c.getString(0).orEmpty() }
+                contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) phone = c.getString(0).orEmpty() }
                 result.add(Birthday(name, date, phone))
             }
         }
@@ -250,6 +250,7 @@ private fun PeopleSyncScreen(
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var calendarChanges by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var showCalendarChanges by remember { mutableStateOf(false) }
+    var calendarUpdatePermissionPending by remember { mutableStateOf(false) }
     var birthdaysImported by remember { mutableStateOf(false) }
     var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
@@ -332,9 +333,18 @@ private fun PeopleSyncScreen(
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.READ_CALENDAR] == true && result[Manifest.permission.WRITE_CALENDAR] == true) {
-            report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."
-            calendarOfferVisible = false
-        } else status = "Для создания напоминаний нужно разрешить доступ к календарю."
+            if (calendarUpdatePermissionPending) {
+                val count = calendarChanges.count { updateCalendarBirthday(it) }
+                Toast.makeText(context, "Напоминания добавлены или обновлены: " + count + " из " + calendarChanges.size, Toast.LENGTH_LONG).show()
+                calendarUpdatePermissionPending = false
+            } else {
+                report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."
+                calendarOfferVisible = false
+            }
+        } else {
+            calendarUpdatePermissionPending = false
+            status = "Для создания напоминаний нужно разрешить доступ к календарю."
+        }
     }
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale)) {
         Scaffold(containerColor = Pale, bottomBar = {
@@ -549,6 +559,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                     Toast.makeText(context, "Напоминания добавлены или обновлены: " + count + " из " + calendarChanges.size, Toast.LENGTH_LONG).show()
                                     showCalendarChanges = false
                                 } else {
+                                    calendarUpdatePermissionPending = true
                                     showCalendarChanges = false
                                     calendarPermissionLauncher.launch(permissions)
                                 }
