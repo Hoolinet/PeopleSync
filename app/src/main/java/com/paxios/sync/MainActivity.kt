@@ -235,6 +235,7 @@ private fun PeopleSyncScreen(
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Для начала введите ключи API и номер телефона.") }
     var createCalendarReminders by remember { mutableStateOf(false) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     LaunchedEffect(savedCredentials) {
         if (savedCredentials != null) {
             telegramManager.start(savedCredentials.first, savedCredentials.second, "") { message ->
@@ -242,7 +243,6 @@ private fun PeopleSyncScreen(
             }
         }
     }
-    val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) telegramManager.scanPhonebook { found, message ->
             mainHandler.post { entries.clear(); entries.addAll(found); status = message; report = "" }
