@@ -138,24 +138,24 @@ class TelegramManager(private val context: Context) {
                         return@send
                     }
                     val ids = response.userIds.toList()
-                    val found = java.util.Collections.synchronizedList(mutableListOf<Birthday>())
-                    val remaining = java.util.concurrent.atomic.AtomicInteger(ids.size)
-                    fun finishOne() {
-                        if (remaining.decrementAndGet() == 0) {
-                            scanRunning.set(false)
-                            val result = synchronized(found) {
-                                found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }
-                                    .sortedBy { it.name.lowercase(Locale.ROOT) }
-                            }
-                            onResult(result, "Проверено контактов Telegram: " + ids.size + ". Найдено доступных дат рождения: " + result.size + ".")
-                        }
-                    }
+                    val found = mutableListOf<Birthday>()
                     if (ids.isEmpty()) {
                         scanRunning.set(false)
                         onResult(emptyList(), "В списке Telegram нет контактов.")
                         return@send
                     }
-                    ids.forEach { userId ->
+                    fun finishScan() {
+                        scanRunning.set(false)
+                        val result = found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }
+                            .sortedBy { it.name.lowercase(Locale.ROOT) }
+                        onResult(result, "Проверено контактов Telegram: " + ids.size + ". Найдено доступных дат рождения: " + result.size + ".")
+                    }
+                    fun processContact(index: Int) {
+                        if (index >= ids.size) {
+                            finishScan()
+                            return
+                        }
+                        val userId = ids[index]
                         active.send(TdApi.GetUser(userId)) { userResult ->
                             if (userResult is TdApi.User) {
                                 val normalized = normalizePhone(userResult.phoneNumber)
@@ -171,12 +171,17 @@ class TelegramManager(private val context: Context) {
                                                 } catch (_: Exception) { }
                                             }
                                         }
-                                        finishOne()
+                                        processContact(index + 1)
                                     }
-                                } else finishOne()
-                            } else finishOne()
+                                } else {
+                                    processContact(index + 1)
+                                }
+                            } else {
+                                processContact(index + 1)
+                            }
                         }
                     }
+                    processContact(0)
                 }
             } catch (error: Throwable) {
                 scanRunning.set(false)
