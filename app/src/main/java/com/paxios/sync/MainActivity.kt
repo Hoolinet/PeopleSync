@@ -205,7 +205,6 @@ private fun PeopleSyncScreen(
     var telegramPhone by remember { mutableStateOf("") }
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Для начала введите ключи API и номер телефона.") }
-    var createCalendarReminders by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     LaunchedEffect(savedCredentials) {
         if (savedCredentials != null) {
@@ -272,25 +271,7 @@ private fun PeopleSyncScreen(
                             telegramInput = ""
                         }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
                         Text(telegramStatus, color = Muted, fontSize = 11.sp)
-                        Button(onClick = {
-                            if (telegramManager.isAuthorized()) {
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                                    status = "Синхронизируем телефонную книгу с Telegram…"
-                                    telegramManager.scanPhonebook { found, message ->
-                                        mainHandler.post { entries.clear(); entries.addAll(found); status = message; report = "" }
-                                    }
-                                } else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                            } else if (apiId.isNotBlank() && apiHash.length >= 20) {
-                                telegramManager.start(apiId, apiHash, telegramPhone) { message ->
-                                    mainHandler.post { telegramStatus = message }
-                                }
-                                telegramStatus = "Восстанавливаем подключение Telegram…"
-                            } else {
-                                telegramStatus = "Сначала введите api_id, api_hash и номер телефона."
-                            }
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Text("Синхронизировать Telegram и найти дни рождения")
-                        }
+
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -309,8 +290,6 @@ private fun PeopleSyncScreen(
                     }
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
-                Text("Telegram-сопоставление выполняется по международному номеру телефона. Даты добавляются только после проверки списка.",
-                    color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
