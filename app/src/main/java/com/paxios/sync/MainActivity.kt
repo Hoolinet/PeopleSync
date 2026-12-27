@@ -1199,7 +1199,10 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
             typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
             textSize = size.height * 0.72f
         }
-        val baseline = size.height * 0.82f
+        val hBounds = android.graphics.Rect()
+        paint.getTextBounds("H", 0, 1, hBounds)
+        // Center the main capital H vertically; footer labels align to this same centerline.
+        val baseline = size.height / 2f - (hBounds.top + hBounds.bottom) / 2f
         val logoStart = size.width * 0.12f
         val wordSize = paint.textSize
         val lBounds = android.graphics.Rect()
