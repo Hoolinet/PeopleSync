@@ -213,24 +213,22 @@ private fun PeopleSyncScreen(
             }
         }
     }
-    val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) telegramManager.scanPhonebook { found, message ->
-            mainHandler.post { entries.clear(); entries.addAll(found); status = message; report = "" }
-        } else telegramStatus = "Для сканирования нужна возможность читать контакты телефона."
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        if (result.values.all { it } && entries.isNotEmpty()) report = sync(entries.toList(), createCalendarReminders)
-        else status = "Необходимы выбранные разрешения на работу с контактами и календарём телефона."
-    }
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            val imported = importCsv(uri)
-            entries.clear()
-            entries.addAll(imported)
-            status = "Загружено дат: ${imported.size}. Проверьте список перед переносом."
-            report = ""
+    fun performTelegramScan() {
+        if (!telegramManager.isAuthorized()) { telegramStatus = "Сначала подключите Telegram."; return }
+        scanning = true
+        status = "Сканируем телефонную книгу и ищем совпадения в Telegram…"
+        telegramManager.scanPhonebook { found, message ->
+            mainHandler.post {
+                scanning = false
+                status = message
+                report = if (found.isEmpty()) "Новых доступных дат рождения не найдено." else sync(found, false)
+                if (found.isNotEmpty()) status = message + " Перенос в телефонную книгу выполнен автоматически."
+            }
         }
+    }
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result[Manifest.permission.READ_CONTACTS] == true && result[Manifest.permission.WRITE_CONTACTS] == true) performTelegramScan()
+        else { scanning = false; status = "Для синхронизации нужны разрешения на чтение и запись контактов." }
     }
 
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale)) {
@@ -294,73 +292,22 @@ private fun PeopleSyncScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(16.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Загрузка таблицы", color = Navy, fontWeight = FontWeight.SemiBold)
-                        Text("Файл CSV: Имя, Дата рождения, Телефон. Дата указывается как ДД.ММ или ДД.ММ.ГГГГ.", color = Muted, fontSize = 12.sp)
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { filePicker.launch(arrayOf("text/*", "text/csv", "application/vnd.ms-excel")) },
-                            modifier = Modifier.fillMaxWidth()) { Text("Выбрать файл CSV") }
-                        Text("CSV остаётся резервным способом для дат, недоступных из-за настроек приватности Telegram.",
-                            color = Muted, fontSize = 11.sp)
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Автоматическая синхронизация", color = Navy, fontWeight = FontWeight.SemiBold)
+                        Text("People Sync проверит номера в телефонной книге, сравнит их с контактами Telegram и перенесёт доступные даты рождения в соответствующие контакты.", color = Muted, fontSize = 13.sp)
+                        Spacer(Modifier.height(12.dp))
+                        Button(enabled = !scanning, onClick = {
+                            val permissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
+                            if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) performTelegramScan()
+                            else contactsPermissionLauncher.launch(permissions)
+                        }, modifier = Modifier.fillMaxWidth()) { Text(if (scanning) "Сканирование…" else "Сканировать и синхронизировать") }
+                        if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                        if (report.isNotBlank()) Text(report, color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Добавить день рождения", color = Navy, fontWeight = FontWeight.SemiBold)
-                        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Имя и фамилия") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(value = day, onValueChange = { day = it.filter(Char::isDigit).take(2) }, label = { Text("День") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(value = month, onValueChange = { month = it.filter(Char::isDigit).take(2) }, label = { Text("Месяц") }, singleLine = true, modifier = Modifier.weight(1f))
-                        }
-                        Button(onClick = {
-                            try {
-                                val d = day.toInt()
-                                val m = month.toInt()
-                                val date = LocalDate.of(2000, m, d)
-                                if (name.isBlank()) throw IllegalArgumentException()
-                                val item = Birthday(name.trim(), date)
-                                if (entries.none { normalize(it.name) == normalize(item.name) && it.date.monthValue == m && it.date.dayOfMonth == d }) entries.add(item)
-                                name = ""; day = ""; month = ""
-                                status = "Дата добавлена в список."
-                            } catch (_: Exception) { status = "Проверьте имя, день и месяц." }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Добавить в список") }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Даты для переноса: ${entries.size}", color = Navy, fontWeight = FontWeight.SemiBold)
-                Text(status, color = Muted, fontSize = 12.sp)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    entries.forEach { item ->
-                        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                            Row(Modifier.fillMaxWidth().padding(10.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.name, color = Navy, fontWeight = FontWeight.Medium)
-                                    Text(String.format(Locale.getDefault(), "%02d.%02d", item.date.dayOfMonth, item.date.monthValue), color = Muted, fontSize = 12.sp)
-                                }
-                                TextButton(onClick = { entries.remove(item) }) { Text("Удалить") }
-                            }
-                        }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked = createCalendarReminders, onCheckedChange = { createCalendarReminders = it })
-                    Text("Создать ежегодные напоминания в календаре", color = Navy, fontSize = 12.sp)
-                }
-                Button(
-                    enabled = entries.isNotEmpty(),
-                    onClick = {
-                        val perms = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
-                            Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                        val required = if (createCalendarReminders) perms else perms.take(2)
-                        if (hasPermissions(createCalendarReminders)) report = sync(entries.toList(), createCalendarReminders)
-                        else permissionLauncher.launch(required.toTypedArray())
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Перенести дни рождения в телефонную книгу") }
-                if (report.isNotBlank()) Text(report, color = Navy, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
                 Text("Telegram-сопоставление выполняется по международному номеру телефона. Даты добавляются только после проверки списка.",
                     color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
             }
