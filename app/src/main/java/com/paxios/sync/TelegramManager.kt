@@ -19,6 +19,17 @@ class TelegramManager(private val context: Context) {
     private var phoneNumber = ""
     @Volatile private var authStep = "idle"
     private val scanRunning = AtomicBoolean(false)
+    private val pauseRequested = AtomicBoolean(false)
+    private val pauseReported = AtomicBoolean(false)
+    @Volatile private var resumeScanAction: (() -> Unit)? = null
+
+    fun pauseScan() { pauseRequested.set(true) }
+
+    fun resumeScan() {
+        pauseRequested.set(false)
+        pauseReported.set(false)
+        resumeScanAction?.invoke()
+    }
 
     fun start(phone: String, status: (String) -> Unit) {
         val id = BuildConfig.TELEGRAM_API_ID.toIntOrNull()
@@ -119,7 +130,14 @@ class TelegramManager(private val context: Context) {
 
     fun isAuthorized(): Boolean = authStep == "ready"
 
-    fun scanPhonebook(onResult: (List<Birthday>, String) -> Unit, onProgress: (Int, String) -> Unit = { _, _ -> }) {
+    fun scanPhonebook(
+        onResult: (List<Birthday>, String) -> Unit,
+        onProgress: (Int, String) -> Unit = { _, _ -> },
+        onPaused: (List<Birthday>, String) -> Unit = { _, _ -> }
+    ) {
+        pauseRequested.set(false)
+        pauseReported.set(false)
+        resumeScanAction = null
         val active = client
         if (authStep != "ready" || active == null) { onResult(emptyList(), "Сначала подключите Telegram."); return }
         if (!scanRunning.compareAndSet(false, true)) { onResult(emptyList(), "Сканирование уже выполняется."); return }
@@ -156,10 +174,22 @@ class TelegramManager(private val context: Context) {
                     var rateLimited = false
                     var finished = false
                     val finishOnce = AtomicBoolean(false)
+                    fun currentFound(): List<Birthday> =
+                        synchronized(found) { found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }.sortedBy { it.name.lowercase(Locale.ROOT) } }
+                    fun reportPausedIfReady(): Boolean {
+                        val ready = synchronized(lock) { pauseRequested.get() && inFlight == 0 }
+                        if (ready && pauseReported.compareAndSet(false, true)) {
+                            onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98),
+                                "Пауза: проверено $completed из ${ids.size}. Можно перенести найденные даты или продолжить.")
+                            onPaused(currentFound(), "Сканирование приостановлено. Найдено дат: ${currentFound().size}.")
+                        }
+                        return ready
+                    }
                     fun finishScan() {
                         if (!finishOnce.compareAndSet(false, true)) return
+                        resumeScanAction = null
                         scanRunning.set(false)
-                        val result = synchronized(found) { found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }.sortedBy { it.name.lowercase(Locale.ROOT) } }
+                        val result = currentFound()
                         if (rateLimited) {
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Пауза: Telegram ограничил частоту запросов.")
                             onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из ${ids.size}. Найдено дат: ${result.size}. Подождите и повторите сканирование.")
@@ -178,7 +208,7 @@ class TelegramManager(private val context: Context) {
                         }
                         val percent = (8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98)
                         onProgress(percent, "Проверено $completed из ${ids.size} контактов Telegram…")
-                        if (shouldFinish) finishScan() else scheduleMore()
+                        if (shouldFinish) finishScan() else if (!reportPausedIfReady()) scheduleMore()
                     }
                     fun markRateLimit(error: TdApi.Error) {
                         if (error.code == 429 || error.message.contains("FLOOD_WAIT", true) || error.message.contains("Too Many Requests", true)) {
@@ -191,13 +221,14 @@ class TelegramManager(private val context: Context) {
                         val batch = mutableListOf<Int>()
                         var shouldFinish = false
                         synchronized(lock) {
-                            while (!rateLimited && inFlight < maxInFlight && nextIndex < ids.size) {
+                            while (!rateLimited && !pauseRequested.get() && inFlight < maxInFlight && nextIndex < ids.size) {
                                 batch.add(nextIndex++)
                                 inFlight++
                             }
                             shouldFinish = (rateLimited && inFlight == 0) || (!rateLimited && completed >= ids.size)
                         }
                         if (shouldFinish) finishScan()
+                        else if (reportPausedIfReady()) { /* retain scan state for resume */ }
                         else batch.forEach { index ->
                             val userId = ids[index]
                             active.send(TdApi.GetUser(userId)) { userResult ->
@@ -224,6 +255,7 @@ class TelegramManager(private val context: Context) {
                             }
                         }
                     }
+                    resumeScanAction = { scheduleMore() }
                     scheduleMore()
                 }
             } catch (error: Throwable) {
