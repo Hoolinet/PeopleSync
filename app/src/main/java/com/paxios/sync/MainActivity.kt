@@ -257,7 +257,7 @@ private fun parseBirthdayDate(rawValue: String): LocalDate? {
         val b = numeric.groupValues[2].toIntOrNull() ?: return null
         val c = numeric.groupValues[3].toIntOrNull()
         if (a >= 1000) return valid(b, c ?: return null)
-        if (c != null) return if (firstIsDay) valid(c, a) else valid(a, c)
+        if (c != null) return if (firstIsDay) valid(b, a) else valid(a, b)
         return if (firstIsDay) valid(b, a) else valid(a, b)
     }
 
