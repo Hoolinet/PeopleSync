@@ -197,8 +197,8 @@ class TelegramManager(private val context: Context) {
                             }
                             shouldFinish = (rateLimited && inFlight == 0) || (!rateLimited && completed >= ids.size)
                         }
-                        if (shouldFinish) { finishScan(); return@scheduleMore }
-                        batch.forEach { index ->
+                        if (shouldFinish) finishScan()
+                        else batch.forEach { index ->
                             val userId = ids[index]
                             active.send(TdApi.GetUser(userId)) { userResult ->
                                 if (userResult is TdApi.Error) {
