@@ -197,6 +197,9 @@ private fun PeopleSyncScreen(
     }
     var status by remember { mutableStateOf("Подключите Telegram, затем запустите синхронизацию.") }
     var report by remember { mutableStateOf("") }
+    var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
+    var birthdaysImported by remember { mutableStateOf(false) }
+    var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var scanProgress by remember { mutableIntStateOf(0) }
     var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
@@ -227,8 +230,11 @@ private fun PeopleSyncScreen(
                 scanProgress = 100
                 scanProgressText = "Готово"
                 status = message
-                report = if (found.isEmpty()) "Новых доступных дат рождения не найдено." else sync(found, false)
-                if (found.isNotEmpty()) status = message + " Перенос в телефонную книгу выполнен автоматически."
+                pendingBirthdays = found
+                birthdaysImported = false
+                calendarOfferVisible = false
+                report = if (found.isEmpty()) "Найдено дат рождения: 0." else "Найдено дат рождения: ${found.size}. Нажмите кнопку переноса в телефонную книгу."
+                if (found.isNotEmpty()) status = message
             }
         }, onProgress = { percent, message ->
             mainHandler.post { scanProgress = percent; scanProgressText = message }
@@ -239,6 +245,12 @@ private fun PeopleSyncScreen(
         else { scanning = false; status = "Для синхронизации нужны разрешения на чтение и запись контактов." }
     }
 
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        if (result[Manifest.permission.READ_CALENDAR] == true && result[Manifest.permission.WRITE_CALENDAR] == true) {
+            report = sync(pendingBirthdays, true) + " Напоминания добавлены в календарь."
+            calendarOfferVisible = false
+        } else status = "Для создания напоминаний нужно разрешить доступ к календарю."
+    }
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale)) {
         Scaffold(containerColor = Pale) { padding ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(18.dp)) {
@@ -313,6 +325,19 @@ private fun PeopleSyncScreen(
                         }
                         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                         if (report.isNotBlank()) Text(report, color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                        if (pendingBirthdays.isNotEmpty() && !birthdaysImported) {
+                            Text("Найдено дат рождения: ${pendingBirthdays.size}", color = Navy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                            Button(onClick = { report = sync(pendingBirthdays, false); birthdaysImported = true; calendarOfferVisible = true }, modifier = Modifier.fillMaxWidth()) { Text("Добавить дни рождения в телефонную книгу") }
+                        }
+                        if (calendarOfferVisible && birthdaysImported) {
+                            Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                            Button(onClick = {
+                                val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) { report = sync(pendingBirthdays, true) + " Напоминания добавлены в календарь."; calendarOfferVisible = false }
+                                else calendarPermissionLauncher.launch(permissions)
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Создать напоминания в календаре") }
+                            TextButton(onClick = { calendarOfferVisible = false }, modifier = Modifier.fillMaxWidth()) { Text("Не сейчас") }
+                        }
                     }
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
