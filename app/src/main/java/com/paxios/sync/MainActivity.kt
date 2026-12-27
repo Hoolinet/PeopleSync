@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 hasPermissions = ::hasPermissions,
                 loadPhone = { TelegramCredentialsStore.loadPhone(this) },
                 loadPhoneBirthdays = ::loadPhoneBirthdays,
+                updateContactBirthday = ::replaceContactBirthday,
                 loadCalendarReminderStatuses = ::loadCalendarReminderStatuses,
                 updateCalendarBirthday = ::upsertCalendarBirthday,
                 savePhone = { phone -> TelegramCredentialsStore.savePhone(this, phone) },
@@ -429,6 +430,7 @@ private fun PeopleSyncScreen(
     hasPermissions: (Boolean) -> Boolean,
     loadPhone: () -> String,
     loadPhoneBirthdays: () -> List<Birthday>,
+    updateContactBirthday: (Birthday) -> Boolean,
     loadCalendarReminderStatuses: (List<Birthday>) -> Map<String, Boolean>,
     updateCalendarBirthday: (Birthday) -> Boolean,
     savePhone: (String) -> Boolean,
@@ -466,6 +468,9 @@ private fun PeopleSyncScreen(
     var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var calendarReminderStatuses by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var telegramBirthdayDates by remember { mutableStateOf<Map<String, LocalDate>>(emptyMap()) }
+    val telegramDecisionPrefs = remember { context.getSharedPreferences("people_sync_telegram_date_decisions", android.content.Context.MODE_PRIVATE) }
+    var acceptedTelegramDates by remember { mutableStateOf(telegramDecisionPrefs.all.mapNotNull { (k, v) -> (v as? String)?.let { date -> runCatching { k to LocalDate.parse(date) }.getOrNull() } }.toMap()) }
     var hasReadCalendarPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
     }
@@ -623,6 +628,11 @@ private fun PeopleSyncScreen(
                 }
                 status = message
                 pendingBirthdays = found
+                val currentPhoneDates = loadPhoneBirthdays().associateBy { birthdayIdentity(it) }
+                telegramBirthdayDates = found.mapNotNull { telegramItem ->
+                    val phoneItem = currentPhoneDates[birthdayIdentity(telegramItem)] ?: return@mapNotNull null
+                    if (phoneItem.date.monthValue != telegramItem.date.monthValue || phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth) birthdayIdentity(phoneItem) to telegramItem.date else null
+                }.toMap()
                 birthdaysImported = false
                 calendarOfferVisible = false
                 report = if (found.isEmpty()) "Найдено дат рождения: 0." else "Найдено дат рождения: ${found.size}. Нажмите кнопку переноса в телефонную книгу."
@@ -635,6 +645,11 @@ private fun PeopleSyncScreen(
                 scanPaused = true
                 scanProgressText = "Пауза: можно перенести найденные даты или продолжить."
                 pendingBirthdays = found
+                val currentPhoneDates = loadPhoneBirthdays().associateBy { birthdayIdentity(it) }
+                telegramBirthdayDates = found.mapNotNull { telegramItem ->
+                    val phoneItem = currentPhoneDates[birthdayIdentity(telegramItem)] ?: return@mapNotNull null
+                    if (phoneItem.date.monthValue != telegramItem.date.monthValue || phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth) birthdayIdentity(phoneItem) to telegramItem.date else null
+                }.toMap()
                 birthdaysImported = false
                 calendarOfferVisible = false
                 status = message
