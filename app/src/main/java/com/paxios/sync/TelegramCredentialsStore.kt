@@ -1,0 +1,79 @@
+package com.paxios.sync
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.nio.ByteBuffer
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Stores Telegram developer credentials encrypted with an AES key held by Android Keystore.
+ * The key material never leaves the device's Keystore.
+ */
+object TelegramCredentialsStore {
+    private const val PREFS = "people_sync_secure"
+    private const val VALUE = "telegram_credentials"
+    private const val KEY_ALIAS = "people_sync_telegram_credentials_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val IV_LENGTH = 12
+
+    fun save(context: Context, apiId: String, apiHash: String): Boolean = try {
+        require(apiId.isNotBlank() && apiHash.isNotBlank())
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal("$apiId:$apiHash".toByteArray(Charsets.UTF_8))
+        val packed = ByteBuffer.allocate(cipher.iv.size + encrypted.size)
+            .put(cipher.iv)
+            .put(encrypted)
+            .array()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(VALUE, Base64.encodeToString(packed, Base64.NO_WRAP))
+            .commit()
+    } catch (_: Exception) {
+        false
+    }
+
+    fun load(context: Context): Pair<String, String>? = try {
+        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(VALUE, null) ?: return null
+        val packed = Base64.decode(encoded, Base64.NO_WRAP)
+        require(packed.size > IV_LENGTH)
+        val buffer = ByteBuffer.wrap(packed)
+        val iv = ByteArray(IV_LENGTH).also { buffer.get(it) }
+        val ciphertext = ByteArray(buffer.remaining()).also { buffer.get(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        val decoded = cipher.doFinal(ciphertext).toString(Charsets.UTF_8)
+        val separator = decoded.indexOf(':')
+        require(separator > 0 && separator < decoded.lastIndex)
+        decoded.substring(0, separator) to decoded.substring(separator + 1)
+    } catch (_: Exception) {
+        null
+    }
+
+    fun clear(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(VALUE).commit()
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+}
