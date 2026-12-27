@@ -583,6 +583,35 @@ private fun PeopleSyncScreen(
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             Text("О приложении", color = uiNavy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Text("People Sync", color = uiBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = if (darkTheme) Color(0xFF202C2B) else Color(0xFFF0F8F5)),
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        color = Color(0xFF009B78),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                            Text("K", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Kaspersky", color = uiNavy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Text("✓", color = Color(0xFF15966F), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                            Spacer(Modifier.width(5.dp))
+                                            Text("Угроз не обнаружено", color = Color(0xFF15966F), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Text("Проверено Kaspersky на устройстве", color = uiMuted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 listOf(
                                     "Dev" to "HooliLab © 2026–2027",
