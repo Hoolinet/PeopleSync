@@ -305,13 +305,9 @@ private fun PeopleSyncScreen(
     LaunchedEffect(activePage) {
         if (activePage == "birthdays" && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
     }
-    LaunchedEffect(Unit) {
-        val savedPhone = loadPhone()
-        if (rememberMe && savedPhone.isNotBlank()) {
-            telegramPhone = savedPhone
-            telegramManager.start(savedPhone) { message -> mainHandler.post { telegramStatus = message } }
-        }
-    }
+    // Do not initialize TDLib during Activity startup. Its native library can
+    // terminate the process on some devices when restoring a saved session.
+    // The saved phone remains in the field; the user starts Telegram explicitly.
     fun performTelegramScan() {
         if (!telegramManager.isAuthorized()) { telegramStatus = "Сначала подключите Telegram."; return }
         scanning = true
