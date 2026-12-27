@@ -182,7 +182,7 @@ class TelegramManager(private val context: Context) {
                     var inFlight = 0
                     var completed = 0
                     var rateLimited = false
-                    var hadErrors = false
+                    val hadErrors = AtomicBoolean(false)
                     val finishOnce = AtomicBoolean(false)
                     fun currentFound(): List<Birthday> =
                         synchronized(found) { found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }.sortedBy { it.name.lowercase(Locale.ROOT) } }
@@ -204,9 +204,9 @@ class TelegramManager(private val context: Context) {
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Пауза: Telegram ограничил частоту запросов.")
                             onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из ${ids.size}. Новые номера пока не отмечены как проверенные. Найдено дат: ${result.size}.")
                         } else {
-                            if (!hadErrors) saveCheckedPhoneKeys(candidatePhones)
+                            if (!hadErrors.get()) saveCheckedPhoneKeys(candidatePhones)
                             onProgress(100, "Сканирование завершено.")
-                            val savedMessage = if (hadErrors) "Из-за ошибок Telegram новые номера не отмечены как полностью проверенные. " else "Проверенные номера сохранены. "
+                            val savedMessage = if (hadErrors.get()) "Из-за ошибок Telegram новые номера не отмечены как полностью проверенные. " else "Проверенные номера сохранены. "
                             onResult(result, savedMessage + "Проверено контактов Telegram: ${ids.size}. Новых номеров: ${candidatePhones.size}. Найдено доступных дат рождения: ${result.size}.")
                         }
                     }
@@ -223,7 +223,7 @@ class TelegramManager(private val context: Context) {
                         if (shouldFinish) finishScan() else if (!reportPausedIfReady()) scheduleMore()
                     }
                     fun markRateLimit(error: TdApi.Error) {
-                        hadErrors = true
+                        hadErrors.set(true)
                         if (error.code == 429 || error.message.contains("FLOOD_WAIT", true) || error.message.contains("Too Many Requests", true)) {
                             synchronized(lock) { rateLimited = true }
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Telegram попросил снизить частоту запросов…")
