@@ -474,7 +474,6 @@ private fun PeopleSyncScreen(
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                             }
                         )
-                        Spacer(Modifier.weight(1f))
                         Text(
                             "Все права защищены © 2026–2027",
                             modifier = Modifier.weight(1f),
