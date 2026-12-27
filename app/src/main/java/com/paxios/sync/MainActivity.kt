@@ -329,6 +329,7 @@ private fun PeopleSyncScreen(
     var importStartedAt by remember { mutableLongStateOf(0L) }
     var importResult by remember { mutableStateOf("") }
     var activePage by remember { mutableStateOf("sync") }
+    var birthdaySearch by remember { mutableStateOf("") }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var telegramPhone by remember { mutableStateOf(loadPhone()) }
@@ -485,10 +486,12 @@ private fun PeopleSyncScreen(
                             onDragCancel = { horizontalDrag = 0f }
                         )
                     }
-                    .verticalScroll(rememberScrollState())
-                    .padding(padding).padding(18.dp)
+                    .padding(padding)
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
                     Box {
                         TextButton(
                             onClick = { menuExpanded = true },
@@ -508,6 +511,11 @@ private fun PeopleSyncScreen(
                         Text("Все важные даты под рукой", color = Muted, fontSize = 13.sp)
                     }
                 }
+                Column(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp)
+                ) {
                 Spacer(Modifier.height(16.dp))
                 if (activePage == "sync") {
                 val connected = telegramStatus.startsWith("Telegram подключён")
@@ -694,7 +702,45 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
                                 Text("Разрешите доступ к контактам на вкладке «Синхронизация».", color = Muted)
                             } else if (phoneBirthdays.isEmpty()) Text("В телефонной книге пока нет сохранённых дат рождения.", color = Muted)
-                            phoneBirthdays.sortedBy { nextBirthdayDate(it.date) }.forEach { person ->
+                            OutlinedTextField(
+                                value = birthdaySearch,
+                                onValueChange = { birthdaySearch = it },
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                singleLine = true,
+                                placeholder = { Text("Поиск по имени, номеру или дате") },
+                                leadingIcon = { Text("⌕", color = Muted, fontSize = 22.sp) },
+                                trailingIcon = {
+                                    if (birthdaySearch.isNotBlank()) {
+                                        TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
+                                    }
+                                }
+                            )
+                            val query = birthdaySearch.trim().lowercase(Locale.ROOT)
+                            val queryDigits = query.filter { it.isDigit() }
+                            val filteredBirthdays = phoneBirthdays
+                                .filter { person ->
+                                    if (query.isBlank()) true else {
+                                        val date = person.date
+                                        val dateVariants = listOf(
+                                            date.format(DateTimeFormatter.ofPattern("d.M.yyyy", Locale("ru"))),
+                                            date.format(DateTimeFormatter.ofPattern("dd.MM", Locale("ru"))),
+                                            date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))),
+                                            date.format(DateTimeFormatter.ofPattern("d MMM", Locale("ru")))
+                                        )
+                                        normalize(person.name).contains(normalize(query)) ||
+                                            person.phone.lowercase(Locale.ROOT).contains(query) ||
+                                            (queryDigits.isNotBlank() && person.phone.filter { it.isDigit() }.contains(queryDigits)) ||
+                                            dateVariants.any { it.lowercase(Locale.ROOT).contains(query) || (queryDigits.isNotBlank() && it.filter { ch -> ch.isDigit() }.contains(queryDigits)) }
+                                    }
+                                }
+                                .sortedBy { nextBirthdayDate(it.date) }
+                            if (query.isNotBlank()) {
+                                Text("Найдено: ${filteredBirthdays.size}", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                            }
+                            if (filteredBirthdays.isEmpty() && phoneBirthdays.isNotEmpty()) {
+                                Text("По вашему запросу ничего не найдено.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                            }
+                            filteredBirthdays.forEach { person ->
                                 val next = nextBirthdayDate(person.date)
                                 val isToday = next == LocalDate.now()
                                 val cardColor = if (isToday) Color(0xFFE7F5E9) else Color(0xFFF7F9FC)
@@ -836,6 +882,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     )
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
+                }
             }
         }
     }
