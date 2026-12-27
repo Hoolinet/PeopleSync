@@ -489,6 +489,7 @@ private fun PeopleSyncScreen(
             }
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
+            val contentScrollState = rememberScrollState()
             Column(
                 Modifier.fillMaxSize()
                     .pointerInput(activePage) {
@@ -520,7 +521,6 @@ private fun PeopleSyncScreen(
                     Text("  |  ", color = Color(0xFF9AA2AD), fontSize = 18.sp)
                     Text("Важные события тут", color = uiMuted, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
-                val contentScrollState = rememberScrollState()
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
                         .verticalScroll(contentScrollState)
