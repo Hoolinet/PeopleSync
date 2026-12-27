@@ -161,7 +161,7 @@ class TelegramManager(private val context: Context) {
                                             val date = fullResult.birthdate
                                             if (date != null && date.day in 1..31 && date.month in 1..12) {
                                                 try {
-                                                    found.add(Birthday(localContact.first, LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day), localContact.third))
+                                                    found.add(Birthday(localContact.first, LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day), localContact.second))
                                                 } catch (_: Exception) { }
                                             }
                                         }
