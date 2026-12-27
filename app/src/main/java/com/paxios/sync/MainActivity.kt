@@ -369,7 +369,7 @@ class MainActivity : ComponentActivity() {
                     val description = cursor.getString(2).orEmpty()
                     val eventStart = cursor.getLong(3)
                     val rule = cursor.getString(4).orEmpty()
-                    val eventDate = runCatching { Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                    val eventDate = runCatching { java.time.Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
                     val titleTokens = title.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
                     val shared = nameTokens.intersect(titleTokens).size
                     val samePerson = description.startsWith("PeopleSync:$nameKey:") ||
