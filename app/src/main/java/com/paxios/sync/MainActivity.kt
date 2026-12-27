@@ -2,6 +2,11 @@ package com.paxios.sync
 
 import android.Manifest
 import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
@@ -216,6 +221,7 @@ private fun PeopleSyncScreen(
     var importProgress by remember { mutableIntStateOf(0) }
     var importResult by remember { mutableStateOf("") }
     var activePage by remember { mutableStateOf("sync") }
+    var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     var telegramPhone by remember { mutableStateOf(loadPhone()) }
     var rememberMe by remember { mutableStateOf(isRemembered()) }
@@ -380,17 +386,67 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             Text("Ближайшие дни рождения", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             if (pendingBirthdays.isEmpty()) Text("Сначала выполните сканирование Telegram.", color = Muted)
-                            pendingBirthdays.sortedBy { nextBirthdayDate(it.date).toEpochDay() }.forEach { person ->
+                            pendingBirthdays.sortedBy { nextBirthdayDate(it.date) }.forEach { person ->
                                 val next = nextBirthdayDate(person.date)
-                                Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
-                                    Text(person.name, color = Navy, fontWeight = FontWeight.SemiBold)
-                                    Text(person.phone, color = Muted, fontSize = 12.sp)
-                                    Text("Ближайшая дата: " + next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = Blue, fontSize = 13.sp)
+                                val isToday = next == LocalDate.now()
+                                val cardColor = if (isToday) Color(0xFFE7F5E9) else Color(0xFFF7F9FC)
+                                val textColor = if (isToday) Color(0xFF23643A) else Navy
+                                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = cardColor)) {
+                                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Text(person.name, color = textColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                            if (isToday) Surface(color = Color(0xFF2E7D32), shape = MaterialTheme.shapes.small) {
+                                                Text("Сегодня", color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                                            }
+                                        }
+                                        if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
+                                        Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                        if (isToday) {
+                                            Spacer(Modifier.height(8.dp))
+                                            Button(onClick = { greetingPerson = person }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))) { Text("Поздравить") }
+                                        }
+                                    }
                                 }
-                                HorizontalDivider(color = Pale)
                             }
                         }
                     }
+                }
+                greetingPerson?.let { person ->
+                    AlertDialog(
+                        onDismissRequest = { greetingPerson = null },
+                        title = { Text("Поздравить " + person.name + "?") },
+                        text = { Text("Выбери мессенджер. People Sync откроет чат, а сообщение ты отправишь самостоятельно.") },
+                        confirmButton = {
+                            Column {
+                                TextButton(onClick = {
+                                    val digits = person.phone.filter { it.isDigit() }
+                                    greetingPerson = null
+                                    if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
+                                    else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits))) }
+                                    catch (_: Exception) { Toast.makeText(context, "WhatsApp не установлен или номер недоступен.", Toast.LENGTH_LONG).show() }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("WhatsApp") }
+                                TextButton(onClick = {
+                                    val digits = person.phone.filter { it.isDigit() }
+                                    greetingPerson = null
+                                    if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
+                                    else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?phone=" + digits))) }
+                                    catch (_: Exception) { Toast.makeText(context, "Telegram не смог открыть чат по этому номеру. Найди контакт в Telegram вручную.", Toast.LENGTH_LONG).show() }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Telegram") }
+                                TextButton(onClick = {
+                                    val digits = person.phone.filter { it.isDigit() }
+                                    greetingPerson = null
+                                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Номер контакта", person.phone))
+                                    val launch = context.packageManager.getLaunchIntentForPackage("ru.oneme.app")
+                                    if (launch != null) {
+                                        context.startActivity(launch)
+                                        Toast.makeText(context, "Номер скопирован. Найди контакт в MAX: " + digits, Toast.LENGTH_LONG).show()
+                                    } else Toast.makeText(context, "MAX не установлен. Номер скопирован: " + person.phone, Toast.LENGTH_LONG).show()
+                                }, modifier = Modifier.fillMaxWidth()) { Text("MAX") }
+                            }
+                        },
+                        dismissButton = { TextButton(onClick = { greetingPerson = null }) { Text("Отмена") } }
+                    )
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
             }
