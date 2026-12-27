@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.time.LocalDate
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val Navy = Color(0xFF173F75)
@@ -213,6 +214,8 @@ private fun PeopleSyncScreen(
     var scanning by remember { mutableStateOf(false) }
     var scanProgress by remember { mutableIntStateOf(0) }
     var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
+    var activePage by remember { mutableStateOf("sync") }
+    var menuExpanded by remember { mutableStateOf(false) }
     val savedCredentials = remember { loadCredentials() }
     var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
     var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
@@ -266,9 +269,21 @@ private fun PeopleSyncScreen(
     MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale)) {
         Scaffold(containerColor = Pale) { padding ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(18.dp)) {
-                Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                Text("Телефонная книга · Календарь", color = Muted, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Column {
+                        Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
+                        Text("Телефонная книга · Календарь", color = Muted, fontSize = 13.sp)
+                    }
+                    Box {
+                        TextButton(onClick = { menuExpanded = true }) { Text("☰ Меню") }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Синхронизация") }, onClick = { activePage = "sync"; menuExpanded = false })
+                            DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
+                        }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
+                if (activePage == "sync") {
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Подключение Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
@@ -353,8 +368,33 @@ private fun PeopleSyncScreen(
                         }
                     }
                 }
+                } else {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text("Ближайшие дни рождения", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            if (pendingBirthdays.isEmpty()) Text("Сначала выполните сканирование Telegram.", color = Muted)
+                            pendingBirthdays.sortedBy { nextBirthdayDate(it.date).toEpochDay() }.forEach { person ->
+                                val next = nextBirthdayDate(person.date)
+                                Column(Modifier.fillMaxWidth().padding(vertical = 9.dp)) {
+                                    Text(person.name, color = Navy, fontWeight = FontWeight.SemiBold)
+                                    Text(person.phone, color = Muted, fontSize = 12.sp)
+                                    Text("Ближайшая дата: " + next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = Blue, fontSize = 13.sp)
+                                }
+                                HorizontalDivider(color = Pale)
+                            }
+                        }
+                    }
+                }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
             }
         }
     }
+}
+
+private fun nextBirthdayDate(birthday: LocalDate): LocalDate {
+    val today = LocalDate.now()
+    var next = LocalDate.of(today.year, birthday.monthValue, birthday.dayOfMonth)
+    if (next.isBefore(today)) next = next.plusYears(1)
+    return next
 }
