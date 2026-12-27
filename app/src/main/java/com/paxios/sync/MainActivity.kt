@@ -472,7 +472,7 @@ private fun PeopleSyncScreen(
                                 change.consume()
                             },
                             onDragEnd = {
-                                if (horizontalDrag < -90f) {
+                                if (horizontalDrag > 90f) {
                                     activePage = when (activePage) {
                                         "guide" -> "birthdays"
                                         "birthdays" -> "sync"
