@@ -2,6 +2,7 @@ package com.paxios.sync
 
 import android.Manifest
 import android.content.ContentValues
+import android.content.ContentUris
 import android.content.Intent
 import android.net.Uri
 import android.content.ClipData
@@ -54,6 +55,7 @@ class MainActivity : ComponentActivity() {
                 hasPermissions = ::hasPermissions,
                 loadPhone = { TelegramCredentialsStore.loadPhone(this) },
                 loadPhoneBirthdays = ::loadPhoneBirthdays,
+                updateCalendarBirthday = ::upsertCalendarBirthday,
                 savePhone = { phone -> TelegramCredentialsStore.savePhone(this, phone) },
                 isRemembered = { TelegramCredentialsStore.isRemembered(this) },
                 setRemembered = { value -> TelegramCredentialsStore.setRemembered(this, value) },
@@ -66,7 +68,7 @@ class MainActivity : ComponentActivity() {
     private fun loadPhoneBirthdays(): List<Birthday> {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
         val result = mutableListOf<Birthday>()
-        val selection = "\${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val selection = "${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
         val args = arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
         contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.CommonDataKinds.Event.START_DATE), selection, args, null)?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
@@ -182,36 +184,37 @@ class MainActivity : ComponentActivity() {
         return contentResolver.insert(ContactsContract.Data.CONTENT_URI, values) != null
     }
 
-    private fun saveCalendarBirthday(birthday: Birthday): Boolean {
-        val calendars = contentResolver.query(
-            CalendarContract.Calendars.CONTENT_URI,
-            arrayOf(CalendarContract.Calendars._ID),
+    private fun saveCalendarBirthday(birthday: Birthday): Boolean = upsertCalendarBirthday(birthday)
+
+    private fun upsertCalendarBirthday(birthday: Birthday): Boolean {
+        val calendars = contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID),
             "${CalendarContract.Calendars.VISIBLE}=1 AND ${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=?",
-            arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()), null
-        ) ?: return false
+            arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()), null) ?: return false
         val calendarId = calendars.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return false
-        val marker = "PeopleSync:" + normalize(birthday.name) + ":" + if (birthday.phone.isNotBlank()) birthday.phone else birthday.date.monthValue.toString() + "-" + birthday.date.dayOfMonth
-        contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID),
-            "${CalendarContract.Events.DESCRIPTION}=?", arrayOf(marker), null)?.use {
-            if (it.moveToFirst()) return false
+        val nameKey = normalize(birthday.name)
+        val marker = "PeopleSync:" + nameKey + ":" + if (birthday.phone.isNotBlank()) birthday.phone.filter { it.isDigit() } else "contact"
+        val existingId = if (birthday.phone.isNotBlank()) {
+            contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID), "${CalendarContract.Events.DESCRIPTION}=?", arrayOf("PeopleSync:" + nameKey + ":" + birthday.phone), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
+                ?: contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID), "${CalendarContract.Events.DESCRIPTION}=?", arrayOf(marker), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        } else {
+            contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID), "${CalendarContract.Events.DESCRIPTION} LIKE ?", arrayOf("PeopleSync:" + nameKey + ":%"), null)?.use { if (it.moveToFirst()) it.getLong(0) else null }
         }
         var date = LocalDate.of(LocalDate.now().year, birthday.date.monthValue, birthday.date.dayOfMonth)
         if (date.isBefore(LocalDate.now())) date = date.plusYears(1)
         val zone = ZoneId.systemDefault()
-        val start = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
-        val end = date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calendarId)
             put(CalendarContract.Events.TITLE, "День рождения: ${birthday.name}")
             put(CalendarContract.Events.DESCRIPTION, marker)
-            put(CalendarContract.Events.DTSTART, start)
-            put(CalendarContract.Events.DTEND, end)
+            put(CalendarContract.Events.DTSTART, date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli())
+            put(CalendarContract.Events.DTEND, date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli())
             put(CalendarContract.Events.ALL_DAY, 0)
             put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
             put(CalendarContract.Events.RRULE, "FREQ=YEARLY")
         }
-        val eventUri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return false
-        val eventId = eventUri.lastPathSegment?.toLongOrNull() ?: return false
+        if (existingId != null) return contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existingId), values, null, null) > 0
+        val uri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return false
+        val eventId = uri.lastPathSegment?.toLongOrNull() ?: return false
         contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
             put(CalendarContract.Reminders.EVENT_ID, eventId)
             put(CalendarContract.Reminders.MINUTES, 0)
@@ -230,6 +233,7 @@ private fun PeopleSyncScreen(
     hasPermissions: (Boolean) -> Boolean,
     loadPhone: () -> String,
     loadPhoneBirthdays: () -> List<Birthday>,
+    updateCalendarBirthday: (Birthday) -> Boolean,
     savePhone: (String) -> Boolean,
     isRemembered: () -> Boolean,
     setRemembered: (Boolean) -> Unit,
@@ -244,6 +248,8 @@ private fun PeopleSyncScreen(
     var report by remember { mutableStateOf("") }
     var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
+    var calendarChanges by remember { mutableStateOf<List<Birthday>>(emptyList()) }
+    var showCalendarChanges by remember { mutableStateOf(false) }
     var birthdaysImported by remember { mutableStateOf(false) }
     var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
@@ -261,10 +267,24 @@ private fun PeopleSyncScreen(
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val latestPhoneBirthdays by rememberUpdatedState(phoneBirthdays)
+    val latestImporting by rememberUpdatedState(importing)
     DisposableEffect(context) {
         val observer = object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean) {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                    val refreshed = loadPhoneBirthdays()
+                    if (!latestImporting && latestPhoneBirthdays.isNotEmpty()) {
+                        val oldByKey = latestPhoneBirthdays.associateBy { if (it.phone.isNotBlank()) it.phone.filter { c -> c.isDigit() } else normalize(it.name) }
+                        val changed = refreshed.filter { item ->
+                            val key = if (item.phone.isNotBlank()) item.phone.filter { c -> c.isDigit() } else normalize(item.name)
+                            val old = oldByKey[key]
+                            old == null || old.date.monthValue != item.date.monthValue || old.date.dayOfMonth != item.date.dayOfMonth
+                        }
+                        if (changed.isNotEmpty()) { calendarChanges = changed; showCalendarChanges = true }
+                    }
+                    phoneBirthdays = refreshed
+                }
             }
         }
         context.contentResolver.registerContentObserver(ContactsContract.Data.CONTENT_URI, true, observer)
@@ -509,6 +529,33 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             }
                         }
                     }
+                }
+                if (showCalendarChanges) {
+                    AlertDialog(
+                        onDismissRequest = { showCalendarChanges = false },
+                        title = { Text("Обновились дни рождения") },
+                        text = {
+                            Column {
+                                Text("В телефонной книге добавлены или изменены даты. Добавить или обновить напоминания People Sync в календаре?")
+                                Spacer(Modifier.height(8.dp))
+                                calendarChanges.forEach { item -> Text("• " + item.name + " — " + item.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = Navy, fontSize = 13.sp) }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+                                    val count = calendarChanges.count { updateCalendarBirthday(it) }
+                                    Toast.makeText(context, "Напоминания добавлены или обновлены: " + count + " из " + calendarChanges.size, Toast.LENGTH_LONG).show()
+                                    showCalendarChanges = false
+                                } else {
+                                    showCalendarChanges = false
+                                    calendarPermissionLauncher.launch(permissions)
+                                }
+                            }) { Text("Обновить календарь") }
+                        },
+                        dismissButton = { TextButton(onClick = { showCalendarChanges = false }) { Text("Не сейчас") } }
+                    )
                 }
                 greetingPerson?.let { person ->
                     val digits = person.phone.filter { it.isDigit() }
