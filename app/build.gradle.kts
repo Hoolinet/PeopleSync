@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.5.20"
+        versionCode = 35
+        versionName = "0.5.21"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
@@ -42,8 +42,8 @@ android {
             )
         }
     }
-    defaultConfig.buildConfigField("String", "TELEGRAM_API_ID", "\"${providers.gradleProperty("telegramApiId").orElse("").get()}\"")
-    defaultConfig.buildConfigField("String", "TELEGRAM_API_HASH", "\"${providers.gradleProperty("telegramApiHash").orElse("").get()}\"")
+    defaultConfig.buildConfigField("String", "TELEGRAM_API_ID", "\"\u0024{providers.gradleProperty("telegramApiId").orElse("").get()}\"")
+    defaultConfig.buildConfigField("String", "TELEGRAM_API_HASH", "\"\u0024{providers.gradleProperty("telegramApiHash").orElse("").get()}\"")
 }
 kotlin {
     jvmToolchain(17)
