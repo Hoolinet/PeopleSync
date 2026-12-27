@@ -259,6 +259,20 @@ class MainActivity : ComponentActivity() {
         if (util.isValidNumber(number)) util.format(number, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164) else ""
     } catch (_: Exception) { "" }
 
+    private fun replaceContactBirthday(birthday: Birthday): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
+        val rawId = findUniqueRawContact(birthday) ?: return false
+        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
+            ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
+        val values = ContentValues().apply {
+            put(ContactsContract.CommonDataKinds.Event.START_DATE,
+                String.format(Locale.US, "--%02d-%02d", birthday.date.monthValue, birthday.date.dayOfMonth))
+        }
+        val updated = contentResolver.update(ContactsContract.Data.CONTENT_URI, values, selection, args)
+        return updated > 0 || saveContactBirthday(rawId, birthday)
+    }
+
     private fun saveContactBirthday(rawId: Long, birthday: Birthday): Boolean {
         val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
         val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
