@@ -93,7 +93,19 @@ class MainActivity : ComponentActivity() {
 
     private fun loadPhoneBirthdays(): List<Birthday> {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-        data class Candidate(val contactId: Long, val rawId: Long, val rawVersion: Long, val dataVersion: Long, val name: String, val phone: String, val date: LocalDate)
+
+        data class Candidate(
+            val contactId: Long,
+            val rawId: Long,
+            val rawVersion: Long,
+            val dataVersion: Long,
+            val name: String,
+            val phone: String,
+            val date: LocalDate
+        )
+
+        // Read every birthday event row from every synced account. Some OEM providers
+        // expose birthday rows with a non-standard TYPE but a recognizable label.
         val rawVersions = mutableMapOf<Long, Long>()
         contentResolver.query(
             ContactsContract.RawContacts.CONTENT_URI,
@@ -104,46 +116,85 @@ class MainActivity : ComponentActivity() {
             val versionCol = cursor.getColumnIndexOrThrow(ContactsContract.RawContacts.VERSION)
             while (cursor.moveToNext()) rawVersions[cursor.getLong(idCol)] = cursor.getLong(versionCol)
         }
-        val candidates = mutableListOf<Candidate>()
-        val selection = "${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
-        val args = arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
+
+        data class BirthdayRow(val contactId: Long, val rawId: Long, val dataVersion: Long, val rawValue: String, val type: Int, val label: String)
+        val birthdayRows = mutableListOf<BirthdayRow>()
         contentResolver.query(
             ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.Data.RAW_CONTACT_ID, ContactsContract.Data.DATA_VERSION, ContactsContract.CommonDataKinds.Event.START_DATE),
-            selection, args, null
+            arrayOf(
+                ContactsContract.Data.CONTACT_ID,
+                ContactsContract.Data.RAW_CONTACT_ID,
+                ContactsContract.Data.DATA_VERSION,
+                ContactsContract.CommonDataKinds.Event.START_DATE,
+                ContactsContract.CommonDataKinds.Event.TYPE,
+                ContactsContract.CommonDataKinds.Event.LABEL
+            ),
+            "${ContactsContract.Data.MIMETYPE}=?",
+            arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE),
+            null
         )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
-            val rawIdCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.RAW_CONTACT_ID)
+            val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
+            val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.RAW_CONTACT_ID)
             val versionCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA_VERSION)
             val dateCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE)
+            val typeCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.TYPE)
+            val labelCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.LABEL)
             while (cursor.moveToNext()) {
-                val contactId = cursor.getLong(idCol)
-                val rawId = cursor.getLong(rawIdCol)
-                val date = parseBirthdayDate(cursor.getString(dateCol).orEmpty()) ?: continue
-                var name = "Контакт"
-                contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.DISPLAY_NAME),
-                    "${ContactsContract.Contacts._ID}=?", arrayOf(contactId.toString()), null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
-                var phone = ""
-                contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?", arrayOf(contactId.toString()), null)?.use { c -> if (c.moveToFirst()) phone = c.getString(0).orEmpty() }
-                candidates.add(Candidate(contactId, rawId, rawVersions[rawId] ?: 0L, cursor.getLong(versionCol), name, phone, date))
+                val type = cursor.getInt(typeCol)
+                val label = cursor.getString(labelCol).orEmpty()
+                val labelKey = normalize(label)
+                val isBirthday = type == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ||
+                    labelKey in setOf("birthday", "деньрождения", "деньрожденья", "др")
+                if (!isBirthday) continue
+                val rawValue = cursor.getString(dateCol).orEmpty()
+                if (parseBirthdayDate(rawValue) == null) continue
+                birthdayRows.add(BirthdayRow(
+                    cursor.getLong(contactCol), cursor.getLong(rawCol), cursor.getLong(versionCol), rawValue, type, label
+                ))
             }
         }
-        // Samsung may keep several linked raw-contact rows for one person. Prefer the
-        // newest birthday DATA row first (the value actually edited), then raw-contact
-        // version as a tie-breaker. Do not select an older birthday just because another
-        // linked account has a larger aggregate version.
-        val latestPerContact = candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
+
+        // Resolve names and phone numbers in bulk; per-row nested queries can be slow
+        // and can fail intermittently on large Samsung contact databases.
+        val contactIds = birthdayRows.map { it.contactId }.distinct()
+        val names = mutableMapOf<Long, String>()
+        if (contactIds.isNotEmpty()) {
+            contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+                "${ContactsContract.Contacts._ID} IN (${contactIds.joinToString(",")})", null, null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) names[cursor.getLong(0)] = cursor.getString(1).orEmpty()
+            }
+        }
+        val phones = mutableMapOf<Long, String>()
+        if (contactIds.isNotEmpty()) {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} IN (${contactIds.joinToString(",")})",
+                null,
+                "${ContactsContract.CommonDataKinds.Phone.IS_PRIMARY} DESC"
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    if (phones[id].isNullOrBlank()) phones[id] = cursor.getString(1).orEmpty()
+                }
+            }
+        }
+
+        val candidates = birthdayRows.mapNotNull { row ->
+            val date = parseBirthdayDate(row.rawValue) ?: return@mapNotNull null
+            val name = names[row.contactId].orEmpty().ifBlank { "Контакт" }
+            Candidate(row.contactId, row.rawId, rawVersions[row.rawId] ?: 0L, row.dataVersion, name, phones[row.contactId].orEmpty(), date)
+        }
+
+        // Merge linked raw-contact rows only within the same aggregate contact.
+        // Never merge different people just because they share a phone number or name.
+        return candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
             rows.maxWithOrNull(compareBy<Candidate> { it.dataVersion }.thenBy { it.rawVersion }.thenBy { it.rawId })
-        }
-        // Some providers expose duplicate aggregate contacts for the same phone number.
-        // Keep the most recently edited birthday across those rows as well.
-        return latestPerContact.groupBy { if (it.phone.isNotBlank()) it.phone.filter(Char::isDigit) else normalize(it.name) }
-            .values.mapNotNull { rows ->
-                rows.maxWithOrNull(compareBy<Candidate> { it.dataVersion }.thenBy { it.rawVersion }.thenBy { it.rawId })
-                    ?.let { Birthday(it.name, it.date, it.phone) }
-            }
-            .sortedBy { nextBirthdayDate(it.date) }
+                ?.let { Birthday(it.name, it.date, it.phone) }
+        }.sortedBy { nextBirthdayDate(it.date) }
     }
 
     private fun loadCalendarReminderStatuses(birthdays: List<Birthday>): Map<String, Boolean> {
