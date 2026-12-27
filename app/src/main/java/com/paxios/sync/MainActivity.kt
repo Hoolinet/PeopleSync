@@ -476,6 +476,17 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     )
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
+                Spacer(Modifier.height(20.dp))
+                HorizontalDivider(color = Color(0xFFDCE4EF))
+                TextButton(
+                    onClick = {
+                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
+                        catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Разработчик — Долина Hooli ©  ·  @Vlav90", color = Muted, fontSize = 12.sp)
+                }
             }
         }
     }
