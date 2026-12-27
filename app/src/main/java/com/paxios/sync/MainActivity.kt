@@ -235,6 +235,13 @@ private fun PeopleSyncScreen(
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Для начала введите ключи API и номер телефона.") }
     var createCalendarReminders by remember { mutableStateOf(false) }
+    LaunchedEffect(savedCredentials) {
+        if (savedCredentials != null) {
+            telegramManager.start(savedCredentials.first, savedCredentials.second, "") { message ->
+                mainHandler.post { telegramStatus = message }
+            }
+        }
+    }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) telegramManager.scanPhonebook { found, message ->
@@ -296,14 +303,24 @@ private fun PeopleSyncScreen(
                             telegramInput = ""
                         }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
                         Text(telegramStatus, color = Muted, fontSize = 11.sp)
-                        if (telegramStatus.startsWith("Telegram подключён")) {
-                            Button(onClick = {
+                        Button(onClick = {
+                            if (telegramManager.isAuthorized()) {
                                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                                    status = "Синхронизируем телефонную книгу с Telegram…"
                                     telegramManager.scanPhonebook { found, message ->
                                         mainHandler.post { entries.clear(); entries.addAll(found); status = message; report = "" }
                                     }
                                 } else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Найти дни рождения в Telegram") }
+                            } else if (apiId.isNotBlank() && apiHash.length >= 20) {
+                                telegramManager.start(apiId, apiHash, telegramPhone) { message ->
+                                    mainHandler.post { telegramStatus = message }
+                                }
+                                telegramStatus = "Восстанавливаем подключение Telegram…"
+                            } else {
+                                telegramStatus = "Сначала введите api_id, api_hash и номер телефона."
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Синхронизировать Telegram и найти дни рождения")
                         }
                     }
                 }
@@ -358,19 +375,21 @@ private fun PeopleSyncScreen(
                         }
                     }
                 }
-                if (entries.isNotEmpty()) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(checked = createCalendarReminders, onCheckedChange = { createCalendarReminders = it })
-                        Text("Создать ежегодные напоминания в календаре", color = Navy, fontSize = 12.sp)
-                    }
-                    Button(onClick = {
-                    val perms = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
-                        Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                    val required = if (createCalendarReminders) perms else perms.take(2)
-                    if (hasPermissions(createCalendarReminders)) report = sync(entries.toList(), createCalendarReminders)
-                    else permissionLauncher.launch(required.toTypedArray())
-                }, modifier = Modifier.fillMaxWidth()) { Text("Перенести выбранные даты") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = createCalendarReminders, onCheckedChange = { createCalendarReminders = it })
+                    Text("Создать ежегодные напоминания в календаре", color = Navy, fontSize = 12.sp)
                 }
+                Button(
+                    enabled = entries.isNotEmpty(),
+                    onClick = {
+                        val perms = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS,
+                            Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                        val required = if (createCalendarReminders) perms else perms.take(2)
+                        if (hasPermissions(createCalendarReminders)) report = sync(entries.toList(), createCalendarReminders)
+                        else permissionLauncher.launch(required.toTypedArray())
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Перенести дни рождения в телефонную книгу") }
                 if (report.isNotBlank()) Text(report, color = Navy, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                 Text("Telegram-сопоставление выполняется по международному номеру телефона. Даты добавляются только после проверки списка.",
                     color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
