@@ -412,37 +412,64 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     }
                 }
                 greetingPerson?.let { person ->
+                    val digits = person.phone.filter { it.isDigit() }
                     AlertDialog(
                         onDismissRequest = { greetingPerson = null },
                         title = { Text("Поздравить " + person.name + "?") },
-                        text = { Text("Выбери мессенджер. People Sync откроет чат, а сообщение ты отправишь самостоятельно.") },
+                        text = {
+                            Column {
+                                Text("Выбери способ связи. Сообщение или звонок будут выполнены только после твоего подтверждения.")
+                                Spacer(Modifier.height(10.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Telegram", color = Navy, fontWeight = FontWeight.Medium)
+                                    Text("Есть в Telegram", color = Color(0xFF2E7D32), fontWeight = FontWeight.SemiBold)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("WhatsApp", color = Navy)
+                                    Text("Не удалось проверить", color = Muted, fontSize = 11.sp)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("MAX", color = Navy)
+                                    Text("Не удалось проверить", color = Muted, fontSize = 11.sp)
+                                }
+                            }
+                        },
                         confirmButton = {
                             Column {
                                 TextButton(onClick = {
-                                    val digits = person.phone.filter { it.isDigit() }
-                                    greetingPerson = null
-                                    if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
-                                    else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits))) }
-                                    catch (_: Exception) { Toast.makeText(context, "WhatsApp не установлен или номер недоступен.", Toast.LENGTH_LONG).show() }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("WhatsApp") }
-                                TextButton(onClick = {
-                                    val digits = person.phone.filter { it.isDigit() }
                                     greetingPerson = null
                                     if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
                                     else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?phone=" + digits))) }
-                                    catch (_: Exception) { Toast.makeText(context, "Telegram не смог открыть чат по этому номеру. Найди контакт в Telegram вручную.", Toast.LENGTH_LONG).show() }
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Telegram") }
+                                    catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram. Найди контакт вручную.", Toast.LENGTH_LONG).show() }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Открыть Telegram") }
                                 TextButton(onClick = {
-                                    val digits = person.phone.filter { it.isDigit() }
+                                    greetingPerson = null
+                                    if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
+                                    else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits))) }
+                                    catch (_: Exception) { Toast.makeText(context, "Не удалось открыть WhatsApp.", Toast.LENGTH_LONG).show() }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Открыть WhatsApp") }
+                                TextButton(onClick = {
                                     greetingPerson = null
                                     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText("Номер контакта", person.phone))
                                     val launch = context.packageManager.getLaunchIntentForPackage("ru.oneme.app")
                                     if (launch != null) {
                                         context.startActivity(launch)
-                                        Toast.makeText(context, "Номер скопирован. Найди контакт в MAX: " + digits, Toast.LENGTH_LONG).show()
+                                        Toast.makeText(context, "Номер скопирован. Найди контакт в MAX.", Toast.LENGTH_LONG).show()
                                     } else Toast.makeText(context, "MAX не установлен. Номер скопирован: " + person.phone, Toast.LENGTH_LONG).show()
-                                }, modifier = Modifier.fillMaxWidth()) { Text("MAX") }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Открыть MAX") }
+                                TextButton(onClick = {
+                                    greetingPerson = null
+                                    if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
+                                    else try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + digits))) }
+                                    catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение SMS.", Toast.LENGTH_LONG).show() }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("СМС") }
+                                TextButton(onClick = {
+                                    greetingPerson = null
+                                    if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
+                                    else try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits))) }
+                                    catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение телефона.", Toast.LENGTH_LONG).show() }
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Позвонить") }
                             }
                         },
                         dismissButton = { TextButton(onClick = { greetingPerson = null }) { Text("Отмена") } }
