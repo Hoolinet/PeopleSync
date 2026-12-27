@@ -65,13 +65,14 @@ class MainActivity : ComponentActivity() {
         return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
     }
 
-    private fun syncBirthdays(entries: List<Birthday>, createCalendar: Boolean): String {
+    private fun syncBirthdays(entries: List<Birthday>, createCalendar: Boolean, progress: (Int) -> Unit = {}): String {
         var contactsAdded = 0
         var contactsSkipped = 0
         var eventsAdded = 0
         var eventsSkipped = 0
         var contactsNotFound = 0
-        entries.forEach { birthday ->
+        entries.forEachIndexed { index, birthday ->
+            progress(((index + 1) * 100 / entries.size.coerceAtLeast(1)).coerceIn(1, 100))
             val rawId = findUniqueRawContact(birthday)
             if (rawId == null) {
                 contactsNotFound++
@@ -191,7 +192,7 @@ private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Rege
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PeopleSyncScreen(
-    sync: (List<Birthday>, Boolean) -> String,
+    sync: (List<Birthday>, Boolean, (Int) -> Unit) -> String,
     hasPermissions: (Boolean) -> Boolean,
     loadCredentials: () -> Pair<String, String>?,
     saveCredentials: (String, String) -> Boolean,
@@ -214,6 +215,9 @@ private fun PeopleSyncScreen(
     var scanning by remember { mutableStateOf(false) }
     var scanProgress by remember { mutableIntStateOf(0) }
     var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
+    var importing by remember { mutableStateOf(false) }
+    var importProgress by remember { mutableIntStateOf(0) }
+    var importResult by remember { mutableStateOf("") }
     var activePage by remember { mutableStateOf("sync") }
     var menuExpanded by remember { mutableStateOf(false) }
     val savedCredentials = remember { loadCredentials() }
@@ -355,7 +359,21 @@ private fun PeopleSyncScreen(
                         if (report.isNotBlank()) Text(report, color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                         if (pendingBirthdays.isNotEmpty() && !birthdaysImported) {
                             Text("Найдено дат рождения: ${pendingBirthdays.size}", color = Navy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                            Button(onClick = { report = sync(pendingBirthdays, false); birthdaysImported = true; calendarOfferVisible = true }, modifier = Modifier.fillMaxWidth()) { Text("Добавить дни рождения в телефонную книгу") }
+                            Button(enabled = !importing, onClick = {
+    importing = true; importProgress = 0; importResult = ""
+    Thread {
+        val resultText = sync(pendingBirthdays, false) { value -> mainHandler.post { importProgress = value } }
+        mainHandler.post {
+            importing = false; importProgress = 100; birthdaysImported = true; calendarOfferVisible = true
+            importResult = resultText; report = "Перенос завершён. " + resultText
+        }
+    }.start()
+}, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Добавление · " + importProgress + "%" else "Добавить дни рождения в телефонную книгу") }
+if (importing || birthdaysImported) {
+    LinearProgressIndicator(progress = { importProgress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+    Text(importProgress.toString() + "% · " + if (importing) "Добавление" else "Готово", color = Blue, fontSize = 12.sp)
+}
+if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp)
                         }
                         if (calendarOfferVisible && birthdaysImported) {
                             Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
