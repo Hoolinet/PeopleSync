@@ -23,6 +23,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -474,6 +475,7 @@ private fun PeopleSyncScreen(
                 }
             }
         }) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
             Column(
                 Modifier.fillMaxSize()
                     .pointerInput(activePage) {
@@ -496,30 +498,14 @@ private fun PeopleSyncScreen(
                             onDragCancel = { horizontalDrag = 0f }
                         )
                     }
-                    .padding(padding)
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    Box {
-                        TextButton(
-                            onClick = { menuExpanded = true },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Text("☰ Меню", color = Blue, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            DropdownMenuItem(text = { Text("Синхронизация") }, onClick = { activePage = "sync"; menuExpanded = false })
-                            DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
-                            DropdownMenuItem(text = { Text("Инструкция") }, onClick = { activePage = "guide"; menuExpanded = false })
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-                        Text("People Sync", color = Navy, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-                        Text("Важные события здесь", color = Muted, fontSize = 13.sp)
-                    }
+                    Text("People Sync", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("  |  ", color = Color(0xFF9AA2AD), fontSize = 18.sp)
+                    Text("Важные события тут", color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
                 Column(
                     Modifier.weight(1f).fillMaxWidth()
@@ -893,6 +879,46 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                 }
                 Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
                 }
+            }
+            Box(Modifier.align(androidx.compose.ui.Alignment.CenterStart)) {
+                Surface(
+                    modifier = Modifier
+                        .width(66.dp)
+                        .height(138.dp)
+                        .clickable { menuExpanded = !menuExpanded },
+                    color = Blue,
+                    shape = RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp),
+                    shadowElevation = 12.dp,
+                    tonalElevation = 4.dp
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(start = 7.dp, end = 5.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Default.Menu,
+                            contentDescription = "Открыть меню",
+                            tint = Color.White,
+                            modifier = Modifier.size(30.dp)
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Text("МЕНЮ", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Spacer(Modifier.height(5.dp))
+                        Icon(
+                            imageVector = androidx.compose.material.icons.Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(text = { Text("Синхронизация") }, onClick = { activePage = "sync"; menuExpanded = false })
+                    DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
+                    DropdownMenuItem(text = { Text("Инструкция") }, onClick = { activePage = "guide"; menuExpanded = false })
+                }
+            }
             }
         }
     }
