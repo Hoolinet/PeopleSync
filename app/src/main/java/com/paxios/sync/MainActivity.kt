@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
@@ -52,12 +53,40 @@ class MainActivity : ComponentActivity() {
                 sync = ::syncBirthdays,
                 hasPermissions = ::hasPermissions,
                 loadPhone = { TelegramCredentialsStore.loadPhone(this) },
+                loadPhoneBirthdays = ::loadPhoneBirthdays,
                 savePhone = { phone -> TelegramCredentialsStore.savePhone(this, phone) },
                 isRemembered = { TelegramCredentialsStore.isRemembered(this) },
                 setRemembered = { value -> TelegramCredentialsStore.setRemembered(this, value) },
                 clearCredentials = { TelegramCredentialsStore.clear(this) }
             )
         }
+    }
+
+
+    private fun loadPhoneBirthdays(): List<Birthday> {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val result = mutableListOf<Birthday>()
+        val selection = "\${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val args = arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
+        contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data.CONTACT_ID, ContactsContract.CommonDataKinds.Event.START_DATE), selection, args, null)?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
+            val dateCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                val raw = cursor.getString(dateCol).orEmpty()
+                val match = Regex("(?:[0-9]{4}-)?--?([0-9]{1,2})-([0-9]{1,2})").find(raw)
+                    ?: Regex("[0-9]{4}-([0-9]{1,2})-([0-9]{1,2})").find(raw) ?: continue
+                val month = match.groupValues[1].toIntOrNull() ?: continue
+                val day = match.groupValues[2].toIntOrNull() ?: continue
+                val date = try { LocalDate.of(2000, month, day) } catch (_: Exception) { continue }
+                var name = "Контакт"
+                contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts.DISPLAY_NAME), "\${ContactsContract.Contacts._ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
+                var phone = ""
+                contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), "\${ContactsContract.CommonDataKinds.Phone.CONTACT_ID}=?", arrayOf(id.toString()), null)?.use { c -> if (c.moveToFirst()) phone = c.getString(0).orEmpty() }
+                result.add(Birthday(name, date, phone))
+            }
+        }
+        return result.distinctBy { normalize(it.name) + "|" + it.date.monthValue + "|" + it.date.dayOfMonth + "|" + it.phone }.sortedBy { nextBirthdayDate(it.date) }
     }
 
     private fun hasPermissions(requireCalendar: Boolean): Boolean {
@@ -200,6 +229,7 @@ private fun PeopleSyncScreen(
     sync: (List<Birthday>, Boolean, (Int) -> Unit) -> String,
     hasPermissions: (Boolean) -> Boolean,
     loadPhone: () -> String,
+    loadPhoneBirthdays: () -> List<Birthday>,
     savePhone: (String) -> Boolean,
     isRemembered: () -> Boolean,
     setRemembered: (Boolean) -> Unit,
@@ -213,6 +243,7 @@ private fun PeopleSyncScreen(
     var status by remember { mutableStateOf("Подключите Telegram, затем запустите синхронизацию.") }
     var report by remember { mutableStateOf("") }
     var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
+    var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var birthdaysImported by remember { mutableStateOf(false) }
     var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
@@ -230,6 +261,21 @@ private fun PeopleSyncScreen(
     var telegramInput by remember { mutableStateOf("") }
     var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
+            }
+        }
+        context.contentResolver.registerContentObserver(ContactsContract.Data.CONTENT_URI, true, observer)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
+    }
+    LaunchedEffect(activePage) {
+        if (activePage == "birthdays" && ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) phoneBirthdays = loadPhoneBirthdays()
+    }
     LaunchedEffect(Unit) {
         val savedPhone = loadPhone()
         if (rememberMe && savedPhone.isNotBlank()) {
@@ -435,8 +481,11 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("Ближайшие дни рождения", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
-                            if (pendingBirthdays.isEmpty()) Text("Сначала выполните сканирование Telegram.", color = Muted)
-                            pendingBirthdays.sortedBy { nextBirthdayDate(it.date) }.forEach { person ->
+                            Text("Список автоматически загружается из телефонной книги и обновляется при изменении контактов.", color = Muted, fontSize = 12.sp)
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                                Text("Разрешите доступ к контактам на вкладке «Синхронизация».", color = Muted)
+                            } else if (phoneBirthdays.isEmpty()) Text("В телефонной книге пока нет сохранённых дат рождения.", color = Muted)
+                            phoneBirthdays.sortedBy { nextBirthdayDate(it.date) }.forEach { person ->
                                 val next = nextBirthdayDate(person.date)
                                 val isToday = next == LocalDate.now()
                                 val cardColor = if (isToday) Color(0xFFE7F5E9) else Color(0xFFF7F9FC)
