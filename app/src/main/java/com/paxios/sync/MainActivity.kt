@@ -19,6 +19,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +32,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -258,6 +263,7 @@ private fun PeopleSyncScreen(
     var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
     var importing by remember { mutableStateOf(false) }
     var importProgress by remember { mutableIntStateOf(0) }
+    var importStartedAt by remember { mutableLongStateOf(0L) }
     var importResult by remember { mutableStateOf("") }
     var activePage by remember { mutableStateOf("sync") }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
@@ -444,7 +450,7 @@ private fun PeopleSyncScreen(
                             Text(if (scanning) "Сканирование · $scanProgress%" else "Сканировать и синхронизировать")
                         }
                         if (scanning) {
-                            LinearProgressIndicator(progress = { scanProgress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                            BlueSegmentedProgressBar(progress = scanProgress, animated = true, modifier = Modifier.padding(top = 10.dp))
                             Text("$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         }
                         if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
@@ -452,7 +458,7 @@ private fun PeopleSyncScreen(
                         if (pendingBirthdays.isNotEmpty() && !birthdaysImported) {
                             Text("Найдено дат рождения: ${pendingBirthdays.size}", color = Navy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                             Button(enabled = !importing, onClick = {
-    importing = true; importProgress = 0; importResult = ""
+    importing = true; importProgress = 0; importStartedAt = System.currentTimeMillis(); importResult = ""
     Thread {
         val resultText = sync(pendingBirthdays, false) { value -> mainHandler.post { importProgress = value } }
         mainHandler.post {
@@ -462,8 +468,13 @@ private fun PeopleSyncScreen(
     }.start()
 }, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Добавление · " + importProgress + "%" else "Перенести даты") }
 if (importing || birthdaysImported) {
-    LinearProgressIndicator(progress = { importProgress / 100f }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-    Text(importProgress.toString() + "% · " + if (importing) "Добавление" else "Готово", color = Blue, fontSize = 12.sp)
+    BlueSegmentedProgressBar(progress = importProgress, animated = importing, modifier = Modifier.padding(top = 10.dp))
+    val checked = (pendingBirthdays.size * importProgress / 100).coerceIn(0, pendingBirthdays.size)
+    val elapsedMs = (System.currentTimeMillis() - importStartedAt).coerceAtLeast(1L)
+    val remainingMs = if (importProgress > 0 && importing) elapsedMs * (100 - importProgress) / importProgress else 0L
+    val etaText = if (!importing) "Готово" else if (importProgress == 0) "Рассчитываем время…" else "Осталось примерно " + formatDuration(remainingMs)
+    Text("$importProgress% · Перенесено $checked из \${pendingBirthdays.size}", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    Text(etaText, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
 }
 if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp)
                         }
@@ -636,6 +647,47 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
             }
         }
     }
+}
+
+@Composable
+private fun BlueSegmentedProgressBar(progress: Int, animated: Boolean, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "blueProgress")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(animation = tween(1150, easing = LinearEasing)),
+        label = "blueSegments"
+    )
+    Canvas(modifier.fillMaxWidth().height(22.dp)) {
+        drawRoundRect(color = Color(0xFFE8EDF5), cornerRadius = CornerRadius(size.height / 2f))
+        if (animated) {
+            val segmentWidth = size.width * 0.045f
+            val gap = size.width * 0.018f
+            val travel = size.width + segmentWidth
+            repeat(3) { index ->
+                val x = ((phase * travel + index * (segmentWidth + gap)) % travel) - segmentWidth
+                drawRoundRect(
+                    color = Color(0xFF1685F8),
+                    topLeft = Offset(x, 2.dp.toPx()),
+                    size = Size(segmentWidth, size.height - 4.dp.toPx()),
+                    cornerRadius = CornerRadius(5.dp.toPx())
+                )
+            }
+        } else {
+            drawRoundRect(
+                color = Color(0xFF1685F8),
+                size = Size(size.width * (progress.coerceIn(0, 100) / 100f), size.height),
+                cornerRadius = CornerRadius(size.height / 2f)
+            )
+        }
+    }
+}
+
+private fun formatDuration(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(1L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return if (minutes > 0) "$minutes мин $seconds сек" else "$seconds сек"
 }
 
 private fun nextBirthdayDate(birthday: LocalDate): LocalDate {
