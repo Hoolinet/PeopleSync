@@ -346,7 +346,7 @@ private fun PeopleSyncScreen(
                 Text("Даты для переноса: ${entries.size}", color = Navy, fontWeight = FontWeight.SemiBold)
                 Text(status, color = Muted, fontSize = 12.sp)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(entries) { item ->
+                    entries.forEach { item ->
                         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                             Row(Modifier.fillMaxWidth().padding(10.dp)) {
                                 Column(Modifier.weight(1f)) {
