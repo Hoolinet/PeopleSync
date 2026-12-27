@@ -535,8 +535,8 @@ private fun PeopleSyncScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                     ) {
-                        Text("Author", color = Color(0xFF9AA2AD), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        Text("  |  ", color = Color(0xFFC6CBD3), fontSize = 11.sp)
+                        Text("Author", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFF9AA2AD), fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text("  |  ", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFFC6CBD3), fontSize = 11.sp)
                         HooliAuthorLogo(
                             Modifier.width(100.dp).height(34.dp).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
@@ -545,7 +545,7 @@ private fun PeopleSyncScreen(
                         )
                         Text(
                             "Все права защищены © 2026–2027",
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).offset(y = 1.5.dp),
                             color = Color(0xFF9299A3),
                             fontSize = 7.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -1204,12 +1204,12 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
         val wordSize = paint.textSize
         val lBounds = android.graphics.Rect()
         paint.getTextBounds("l", 0, 1, lBounds)
-        // The wordmark is Hooli: lowercase "oo", with the orange dot centered over the lowercase l.
+        // The wordmark uses lowercase "oo" and a dotless final i; the orange dot sits precisely above the lowercase l.
         val lAdvance = paint.measureText("Hoo")
         val dotCenterX = logoStart + lAdvance + (lBounds.left + lBounds.right) / 2f
         val dotRadius = wordSize * 0.17f
         val dotCenterY = baseline + lBounds.top - dotRadius - wordSize * 0.035f
-        canvas.drawText("Hooli", logoStart, baseline, paint)
+        canvas.drawText("Hoolı", logoStart, baseline, paint) // Dotless final i: the orange dot is the only accent above the wordmark.
         paint.textSize = size.height * 0.27f
         canvas.save()
         canvas.rotate(-38f, size.width * 0.12f, size.height * 0.27f)
