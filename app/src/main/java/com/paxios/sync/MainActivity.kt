@@ -311,6 +311,14 @@ private fun PeopleSyncScreen(
     clearCredentials: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val uiPrefs = remember { context.getSharedPreferences("people_sync_ui", android.content.Context.MODE_PRIVATE) }
+    var darkTheme by remember { mutableStateOf(uiPrefs.getBoolean("dark_theme", false)) }
+    val uiNavy = if (darkTheme) Color(0xFFE7EEFF) else Navy
+    val uiBlue = if (darkTheme) Color(0xFF79A9FF) else Blue
+    val uiMuted = if (darkTheme) Color(0xFFB2BED2) else Muted
+    val uiBackground = if (darkTheme) Color(0xFF0B1220) else Pale
+    val uiCard = if (darkTheme) Color(0xFF172338) else Color.White
+    val uiDivider = if (darkTheme) Color(0xFF34445D) else Color(0xFFE7ECF3)
     val telegramManager = remember { TelegramManager(context) }
     androidx.compose.runtime.DisposableEffect(telegramManager) {
         onDispose { telegramManager.close() }
@@ -337,7 +345,7 @@ private fun PeopleSyncScreen(
     var birthdaySearch by remember { mutableStateOf("") }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
-    val menuPrefs = remember { context.getSharedPreferences("people_sync_ui", android.content.Context.MODE_PRIVATE) }
+    val menuPrefs = uiPrefs
     var menuSide by remember { mutableStateOf(menuPrefs.getString("menu_side", "left") ?: "left") }
     var telegramPhone by remember { mutableStateOf(loadPhone()) }
     var rememberMe by remember { mutableStateOf(isRemembered()) }
@@ -449,11 +457,11 @@ private fun PeopleSyncScreen(
             status = "Для создания напоминаний нужно разрешить доступ к календарю."
         }
     }
-    MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale)) {
-        Scaffold(containerColor = Pale, bottomBar = {
-            Surface(color = Color.White, tonalElevation = 6.dp, shadowElevation = 8.dp) {
+    MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy) else lightColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy)) {
+        Scaffold(containerColor = uiBackground, bottomBar = {
+            Surface(color = uiCard, tonalElevation = 6.dp, shadowElevation = 8.dp) {
                 Column {
-                    HorizontalDivider(color = Color(0xFFE5EAF2))
+                    HorizontalDivider(color = uiDivider)
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
@@ -508,9 +516,9 @@ private fun PeopleSyncScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                 ) {
-                    Text("People Sync", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("People Sync", color = uiNavy, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text("  |  ", color = Color(0xFF9AA2AD), fontSize = 18.sp)
-                    Text("Важные события тут", color = Muted, fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    Text("Важные события тут", color = uiMuted, fontSize = 12.sp, maxLines = 1, softWrap = false)
                 }
                 val contentScrollState = rememberScrollState()
                 Column(
@@ -522,13 +530,13 @@ private fun PeopleSyncScreen(
                 if (activePage == "settings") {
                     Card(
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 18.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        colors = CardDefaults.cardColors(containerColor = uiCard),
                         shape = MaterialTheme.shapes.extraLarge
                     ) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Text("Настройки", color = Navy, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                            Text("Кнопка «Меню»", color = Navy, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            Text("Выберите, с какой стороны экрана расположить кнопку.", color = Muted, fontSize = 14.sp)
+                            Text("Настройки", color = uiNavy, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                            Text("Кнопка «Меню»", color = uiNavy, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Выберите, с какой стороны экрана расположить кнопку.", color = uiMuted, fontSize = 14.sp)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 listOf("left" to "Слева", "right" to "Справа").forEach { (side, label) ->
                                     val selected = menuSide == side
@@ -539,35 +547,55 @@ private fun PeopleSyncScreen(
                                         },
                                         modifier = Modifier.weight(1f).height(76.dp),
                                         shape = RoundedCornerShape(18.dp),
-                                        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) Blue else Color(0xFFD8DFE9)),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (selected) Blue else Navy)
+                                        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) uiBlue else uiDivider),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (selected) uiBlue else uiNavy)
                                     ) {
                                         Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                             Icon(imageVector = androidx.compose.material.icons.Icons.Default.Menu, contentDescription = null, modifier = Modifier.size(22.dp))
-                                            Text(label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                                            Text(label, color = uiNavy, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                                         }
                                     }
                                 }
                             }
-                            Text("Изменение применяется сразу и сохраняется после перезапуска приложения.", color = Muted, fontSize = 12.sp)
-                            HorizontalDivider(color = Color(0xFFE7ECF3))
-                            Text("О приложении", color = Navy, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Dev", color = Muted, fontSize = 14.sp)
-                                    Text("HooliLab ©", color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("Изменение применяется сразу и сохраняется после перезапуска приложения.", color = uiMuted, fontSize = 12.sp)
+                            HorizontalDivider(color = uiDivider)
+                            Text("Тема оформления", color = uiNavy, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Выберите удобную тему интерфейса.", color = uiMuted, fontSize = 14.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                listOf(false to "Светлая", true to "Тёмная").forEach { (dark, label) ->
+                                    val selected = darkTheme == dark
+                                    OutlinedButton(
+                                        onClick = {
+                                            darkTheme = dark
+                                            uiPrefs.edit().putBoolean("dark_theme", dark).apply()
+                                        },
+                                        modifier = Modifier.weight(1f).height(64.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) uiBlue else uiDivider),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = uiNavy)
+                                    ) { Text((if (dark) "☾  " else "☀  ") + label, color = uiNavy, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) }
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Автор", color = Muted, fontSize = 14.sp)
-                                    Text("Vladimirov Anton V.", color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Дата выпуска", color = Muted, fontSize = 14.sp)
-                                    Text("27.12.2026", color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                                }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Номер версии", color = Muted, fontSize = 14.sp)
-                                    Text(BuildConfig.VERSION_NAME, color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                if (activePage == "about") {
+                    Card(colors = CardDefaults.cardColors(containerColor = uiCard), shape = MaterialTheme.shapes.extraLarge) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Text("О приложении", color = uiNavy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Text("People Sync", color = uiBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                listOf(
+                                    "Dev" to "HooliLab ©",
+                                    "Автор" to "Vladimirov Anton V.",
+                                    "Дата выпуска" to "27.12.2026",
+                                    "Номер версии" to BuildConfig.VERSION_NAME
+                                ).forEach { (label, value) ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(label, color = uiMuted, fontSize = 14.sp)
+                                        Text(value, color = uiNavy, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    if (label != "Номер версии") HorizontalDivider(color = uiDivider)
                                 }
                             }
                         }
@@ -575,7 +603,7 @@ private fun PeopleSyncScreen(
                 }
                 if (activePage == "sync") {
                 val connected = telegramStatus.startsWith("Telegram подключён")
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = uiCard)) {
                     if (connected) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
@@ -593,13 +621,13 @@ private fun PeopleSyncScreen(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("Telegram подключён", color = Color(0xFF238443), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                if (rememberMe) Text("Вход сохранён на этом телефоне", color = Muted, fontSize = 11.sp)
+                                if (rememberMe) Text("Вход сохранён на этом телефоне", color = uiMuted, fontSize = 11.sp)
                             }
                         }
                     } else {
                         Column(Modifier.padding(16.dp)) {
-                            Text("Подключение Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Подключите свой аккаунт Telegram. Ключи приложения уже настроены в People Sync.", color = Muted, fontSize = 12.sp)
+                            Text("Подключение Telegram", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("Подключите свой аккаунт Telegram. Ключи приложения уже настроены в People Sync.", color = uiMuted, fontSize = 12.sp)
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = it }, label = { Text("Номер телефона (+код страны)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -608,7 +636,7 @@ private fun PeopleSyncScreen(
                                     setRemembered(value)
                                     if (!value) clearCredentials()
                                 })
-                                Text("Запомнить меня на этом телефоне", color = Navy, fontSize = 12.sp)
+                                Text("Запомнить меня на этом телефоне", color = uiNavy, fontSize = 12.sp)
                             }
                             Button(onClick = {
                                 if (telegramPhone.isBlank()) {
@@ -635,15 +663,15 @@ private fun PeopleSyncScreen(
                                     telegramInput = ""
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
                             }
-                            Text(telegramStatus, color = Muted, fontSize = 11.sp)
+                            Text(telegramStatus, color = uiMuted, fontSize = 11.sp)
                         }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("Автоматическая синхронизация", color = Navy, fontWeight = FontWeight.SemiBold)
-                        Text("People Sync проверит номера в телефонной книге, сравнит их с контактами Telegram и перенесёт доступные даты рождения в соответствующие контакты.", color = Muted, fontSize = 13.sp)
+                        Text("Автоматическая синхронизация", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                        Text("People Sync проверит номера в телефонной книге, сравнит их с контактами Telegram и перенесёт доступные даты рождения в соответствующие контакты.", color = uiMuted, fontSize = 13.sp)
                         Spacer(Modifier.height(12.dp))
                         Button(enabled = !scanning && !scanPaused, onClick = {
                             val permissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
@@ -678,15 +706,15 @@ private fun PeopleSyncScreen(
                                     "Осталось примерно " + formatDuration(scanElapsed * (checkedTotal - checkedNow) / checkedNow)
                                 else -> "Рассчитываем время…"
                             }
-                            Text("Сканирование контактов…", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Text("Сканирование контактов…", color = uiNavy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             BlueSegmentedProgressBar(progress = scanProgress, animated = !pausedNow, modifier = Modifier.padding(top = 10.dp))
-                            Text(if (checkedNow != null && checkedTotal != null) "Проверено $checkedNow из $checkedTotal · $scanProgress%" else "$scanProgress% · $scanProgressText", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                            Text(scanEta, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+                            Text(if (checkedNow != null && checkedTotal != null) "Проверено $checkedNow из $checkedTotal · $scanProgress%" else "$scanProgress% · $scanProgressText", color = uiBlue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text(scanEta, color = uiMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
                         }
-                        if (status.isNotBlank()) Text(status, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-                        if (report.isNotBlank()) Text(report, color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                        if (status.isNotBlank()) Text(status, color = uiMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                        if (report.isNotBlank()) Text(report, color = uiNavy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                         if (pendingBirthdays.isNotEmpty() && !birthdaysImported) {
-                            Text("Найдено дат рождения: ${pendingBirthdays.size}", color = Navy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                            Text("Найдено дат рождения: ${pendingBirthdays.size}", color = uiNavy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                             Button(enabled = !importing, onClick = {
     importing = true; importProgress = 0; importStartedAt = System.currentTimeMillis(); importResult = ""
     Thread {
@@ -698,19 +726,19 @@ private fun PeopleSyncScreen(
     }.start()
 }, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Добавление · " + importProgress + "%" else "Перенести даты") }
 if (importing || birthdaysImported) {
-    Text(if (importing) "Перенос дат рождения…" else "Перенос завершён", color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    Text(if (importing) "Перенос дат рождения…" else "Перенос завершён", color = uiNavy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     BlueSegmentedProgressBar(progress = importProgress, animated = importing, modifier = Modifier.padding(top = 10.dp))
     val checked = (pendingBirthdays.size * importProgress / 100).coerceIn(0, pendingBirthdays.size)
     val elapsedMs = (System.currentTimeMillis() - importStartedAt).coerceAtLeast(1L)
     val remainingMs = if (importProgress > 0 && importing) elapsedMs * (100 - importProgress) / importProgress else 0L
     val etaText = if (!importing) "Готово" else if (importProgress == 0) "Рассчитываем время…" else "Осталось примерно " + formatDuration(remainingMs)
-    Text("$importProgress% · Перенесено $checked из ${pendingBirthdays.size}", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-    Text(etaText, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
+    Text("$importProgress% · Перенесено $checked из ${pendingBirthdays.size}", color = uiBlue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    Text(etaText, color = uiMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
 }
-if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp)
+if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.sp)
                         }
                         if (calendarOfferVisible && birthdaysImported) {
-                            Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = Navy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                            Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = uiNavy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                             Button(onClick = {
                                 val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
                                 if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) { report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."; calendarOfferVisible = false }
@@ -723,48 +751,48 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                 } else if (activePage == "guide") {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Column(Modifier.fillMaxWidth().padding(18.dp)) {
-                            Text("Инструкция пользователя", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text("Как начать работу с People Sync", color = Muted, fontSize = 13.sp)
+                            Text("Инструкция пользователя", color = uiNavy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                            Text("Как начать работу с People Sync", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(16.dp))
-                            Text("1. Подключите Telegram", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Введите номер в международном формате, нажмите «Подключить Telegram» и подтвердите вход кодом. При необходимости введите пароль двухэтапной проверки.", color = Muted, fontSize = 13.sp)
+                            Text("1. Подключите Telegram", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("Введите номер в международном формате, нажмите «Подключить Telegram» и подтвердите вход кодом. При необходимости введите пароль двухэтапной проверки.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(10.dp))
-                            Text("2. Запустите проверку", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Разрешите доступ к контактам и нажмите «Сканировать и синхронизировать». People Sync сопоставит номера телефонной книги с контактами Telegram. Во время сканирования показываются процент, число проверенных контактов и примерное оставшееся время.", color = Muted, fontSize = 13.sp)
+                            Text("2. Запустите проверку", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("Разрешите доступ к контактам и нажмите «Сканировать и синхронизировать». People Sync сопоставит номера телефонной книги с контактами Telegram. Во время сканирования показываются процент, число проверенных контактов и примерное оставшееся время.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(10.dp))
-                            Text("3. Перенесите найденные даты", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Посмотрите количество найденных дней рождения и нажмите «Перенести даты». Прогресс покажет, сколько дат обработано и сколько осталось. Уже сохранённые даты не перезаписываются; неоднозначные совпадения пропускаются.", color = Muted, fontSize = 13.sp)
+                            Text("3. Перенесите найденные даты", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("Посмотрите количество найденных дней рождения и нажмите «Перенести даты». Прогресс покажет, сколько дат обработано и сколько осталось. Уже сохранённые даты не перезаписываются; неоднозначные совпадения пропускаются.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(10.dp))
-                            Text("4. При желании создайте напоминания", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Нажмите «Создать напоминания в календаре» и разрешите доступ к календарю. Будут созданы ежегодные события на день рождения с напоминанием в день события.", color = Muted, fontSize = 13.sp)
+                            Text("4. При желании создайте напоминания", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("Нажмите «Создать напоминания в календаре» и разрешите доступ к календарю. Будут созданы ежегодные события на день рождения с напоминанием в день события.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(10.dp))
-                            Text("5. Откройте список дней рождения", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("В меню выберите «Ближайшие дни рождения». Здесь отображаются даты из телефонной книги; для сегодняшних именинников доступна кнопка «Поздравить» с вариантами связи.", color = Muted, fontSize = 13.sp)
+                            Text("5. Откройте список дней рождения", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("В меню выберите «Ближайшие дни рождения». Здесь отображаются даты из телефонной книги; для сегодняшних именинников доступна кнопка «Поздравить» с вариантами связи.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(10.dp))
-                            Text("Результат работы", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("Доступные даты из Telegram добавляются в соответствующие карточки контактов, а по вашему согласию — ещё и в календарь. Скрытые настройками приватности данные получить нельзя. Приложение не отправляет сообщения и не совершает звонки автоматически.", color = Muted, fontSize = 13.sp)
+                            Text("Результат работы", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("Доступные даты из Telegram добавляются в соответствующие карточки контактов, а по вашему согласию — ещё и в календарь. Скрытые настройками приватности данные получить нельзя. Приложение не отправляет сообщения и не совершает звонки автоматически.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(14.dp))
-                            Text("Важно знать", color = Navy, fontWeight = FontWeight.SemiBold)
-                            Text("• Telegram может скрывать номера и даты рождения настройками приватности — такие данные приложение получить не сможет.\n• Наличие номера в WhatsApp и MAX автоматически достоверно проверить нельзя.\n• Для MAX номер копируется в буфер обмена, после чего контакт можно найти вручную.\n• Если отключить «Запомнить меня», сохранённые данные входа будут очищены.", color = Muted, fontSize = 13.sp)
+                            Text("Важно знать", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("• Telegram может скрывать номера и даты рождения настройками приватности — такие данные приложение получить не сможет.\n• Наличие номера в WhatsApp и MAX автоматически достоверно проверить нельзя.\n• Для MAX номер копируется в буфер обмена, после чего контакт можно найти вручную.\n• Если отключить «Запомнить меня», сохранённые данные входа будут очищены.", color = uiMuted, fontSize = 13.sp)
                         }
                     }
                 } else if (activePage == "birthdays") {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Ближайшие дни рождения", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                            Text("Всего именинников: ${phoneBirthdays.size}", color = Blue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+                            Text("Ближайшие дни рождения", color = uiNavy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("Всего именинников: ${phoneBirthdays.size}", color = uiBlue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                             Spacer(Modifier.height(8.dp))
-                            Text("Список автоматически загружается из телефонной книги и обновляется при изменении контактов.", color = Muted, fontSize = 12.sp)
+                            Text("Список автоматически загружается из телефонной книги и обновляется при изменении контактов.", color = uiMuted, fontSize = 12.sp)
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                                Text("Разрешите доступ к контактам на вкладке «Синхронизация».", color = Muted)
-                            } else if (phoneBirthdays.isEmpty()) Text("В телефонной книге пока нет сохранённых дат рождения.", color = Muted)
+                                Text("Разрешите доступ к контактам на вкладке «Синхронизация».", color = uiMuted)
+                            } else if (phoneBirthdays.isEmpty()) Text("В телефонной книге пока нет сохранённых дат рождения.", color = uiMuted)
                             OutlinedTextField(
                                 value = birthdaySearch,
                                 onValueChange = { birthdaySearch = it },
                                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                                 singleLine = true,
                                 placeholder = { Text("Поиск по имени, номеру или дате") },
-                                leadingIcon = { Text("⌕", color = Muted, fontSize = 22.sp) },
+                                leadingIcon = { Text("⌕", color = uiMuted, fontSize = 22.sp) },
                                 trailingIcon = {
                                     if (birthdaySearch.isNotBlank()) {
                                         TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
@@ -791,16 +819,16 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                 }
                                 .sortedBy { nextBirthdayDate(it.date) }
                             if (query.isNotBlank()) {
-                                Text("Найдено: ${filteredBirthdays.size}", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                                Text("Найдено: ${filteredBirthdays.size}", color = uiBlue, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                             }
                             if (filteredBirthdays.isEmpty() && phoneBirthdays.isNotEmpty()) {
-                                Text("По вашему запросу ничего не найдено.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                                Text("По вашему запросу ничего не найдено.", color = uiMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                             }
                             filteredBirthdays.forEach { person ->
                                 val next = nextBirthdayDate(person.date)
                                 val isToday = next == LocalDate.now()
                                 val cardColor = if (isToday) Color(0xFFE7F5E9) else Color(0xFFF7F9FC)
-                                val textColor = if (isToday) Color(0xFF23643A) else Navy
+                                val textColor = if (isToday) Color(0xFF23643A) else uiNavy
                                 Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = cardColor)) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -829,7 +857,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                             Column {
                                 Text("В телефонной книге добавлены или изменены даты. Добавить или обновить напоминания People Sync в календаре?")
                                 Spacer(Modifier.height(8.dp))
-                                calendarChanges.forEach { item -> Text("• " + item.name + " — " + item.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = Navy, fontSize = 13.sp) }
+                                calendarChanges.forEach { item -> Text("• " + item.name + " — " + item.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = uiNavy, fontSize = 13.sp) }
                             }
                         },
                         confirmButton = {
@@ -859,16 +887,16 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                 Text("Выбери способ связи. Сообщение или звонок будут выполнены только после твоего подтверждения.")
                                 Spacer(Modifier.height(10.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Telegram", color = Navy, fontWeight = FontWeight.Medium)
+                                    Text("Telegram", color = uiNavy, fontWeight = FontWeight.Medium)
                                     Text("Есть в Telegram", color = Color(0xFF2E7D32), fontWeight = FontWeight.SemiBold)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("WhatsApp", color = Navy)
-                                    Text("Не удалось проверить", color = Muted, fontSize = 11.sp)
+                                    Text("WhatsApp", color = uiNavy)
+                                    Text("Не удалось проверить", color = uiMuted, fontSize = 11.sp)
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("MAX", color = Navy)
-                                    Text("Не удалось проверить", color = Muted, fontSize = 11.sp)
+                                    Text("MAX", color = uiNavy)
+                                    Text("Не удалось проверить", color = uiMuted, fontSize = 11.sp)
                                 }
                             }
                         },
@@ -880,8 +908,8 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                     else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?phone=" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram. Найди контакт вручную.", Toast.LENGTH_LONG).show() }
                                 }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
                                     Text("Открыть Telegram", fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(onClick = {
@@ -890,8 +918,8 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                     else try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть WhatsApp.", Toast.LENGTH_LONG).show() }
                                 }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
                                     Text("Открыть WhatsApp", fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(onClick = {
@@ -904,8 +932,8 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                         Toast.makeText(context, "Номер скопирован. Найди контакт в MAX.", Toast.LENGTH_LONG).show()
                                     } else Toast.makeText(context, "MAX не установлен. Номер скопирован: " + person.phone, Toast.LENGTH_LONG).show()
                                 }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
                                     Text("Открыть MAX", fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(onClick = {
@@ -914,8 +942,8 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                     else try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение SMS.", Toast.LENGTH_LONG).show() }
                                 }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
                                     Text("СМС", fontWeight = FontWeight.SemiBold)
                                 }
                                 OutlinedButton(onClick = {
@@ -924,20 +952,20 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                                     else try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + digits))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение телефона.", Toast.LENGTH_LONG).show() }
                                 }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, Blue),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Blue)) {
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
                                     Text("Позвонить", fontWeight = FontWeight.SemiBold)
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 TextButton(onClick = { greetingPerson = null }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Отмена", color = Muted, fontWeight = FontWeight.Medium)
+                                    Text("Отмена", color = uiMuted, fontWeight = FontWeight.Medium)
                                 }
                             }
                         },
                         dismissButton = {}
                     )
                 }
-                Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
+                Text("Сопоставление выполняется по международному номеру телефона. Существующие даты рождения не перезаписываются. Скрытые в Telegram данные получить нельзя.", color = uiMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
                 }
             }
             Box(Modifier.align(if (menuSide == "right") androidx.compose.ui.Alignment.CenterEnd else androidx.compose.ui.Alignment.CenterStart)) {
@@ -947,7 +975,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                         .height(138.dp)
                         .alpha(if (contentScrollState.isScrollInProgress) 0.14f else 1f)
                         .clickable(enabled = !contentScrollState.isScrollInProgress) { menuExpanded = !menuExpanded },
-                    color = Blue,
+                    color = uiBlue,
                     shape = if (menuSide == "right") RoundedCornerShape(topStart = 30.dp, bottomStart = 30.dp) else RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp),
                     shadowElevation = 12.dp,
                     tonalElevation = 4.dp
@@ -979,6 +1007,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     DropdownMenuItem(text = { Text("Ближайшие дни рождения") }, onClick = { activePage = "birthdays"; menuExpanded = false })
                     DropdownMenuItem(text = { Text("Инструкция") }, onClick = { activePage = "guide"; menuExpanded = false })
                     DropdownMenuItem(text = { Text("Настройки") }, onClick = { activePage = "settings"; menuExpanded = false })
+                    DropdownMenuItem(text = { Text("О приложении") }, onClick = { activePage = "about"; menuExpanded = false })
                 }
             }
             }
