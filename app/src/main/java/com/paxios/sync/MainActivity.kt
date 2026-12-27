@@ -47,8 +47,7 @@ class MainActivity : ComponentActivity() {
                 sync = ::syncBirthdays,
                 hasPermissions = ::hasPermissions,
                 loadCredentials = { TelegramCredentialsStore.load(this) },
-                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) },
-                telegramManager = TelegramManager(this)
+                saveCredentials = { id, hash -> TelegramCredentialsStore.save(this, id, hash) }
             )
         }
     }
@@ -210,10 +209,13 @@ private fun PeopleSyncScreen(
     sync: (List<Birthday>, Boolean) -> String,
     hasPermissions: (Boolean) -> Boolean,
     loadCredentials: () -> Pair<String, String>?,
-    saveCredentials: (String, String) -> Boolean,
-    telegramManager: TelegramManager
+    saveCredentials: (String, String) -> Boolean
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val telegramManager = remember { TelegramManager(context) }
+    androidx.compose.runtime.DisposableEffect(telegramManager) {
+        onDispose { telegramManager.close() }
+    }
     val entries = remember { mutableStateListOf<Birthday>() }
     var name by remember { mutableStateOf("") }
     var day by remember { mutableStateOf("") }
