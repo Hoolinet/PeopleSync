@@ -1203,15 +1203,13 @@ private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
         val logoStart = size.width * 0.12f
         val wordSize = paint.textSize
         val lBounds = android.graphics.Rect()
-        paint.getTextBounds("L", 0, 1, lBounds)
-        // Align the orange dot to the vertical stem of L, not to the full L glyph bounds.
-        // The latter includes the long bottom foot and shifts the dot to the right.
-        val lAdvance = paint.measureText("HOO")
-        val lStemCenterOffset = wordSize * 0.105f
-        val dotCenterX = logoStart + lAdvance + lBounds.left + lStemCenterOffset
+        paint.getTextBounds("l", 0, 1, lBounds)
+        // The wordmark is Hooli: lowercase "oo", with the orange dot centered over the lowercase l.
+        val lAdvance = paint.measureText("Hoo")
+        val dotCenterX = logoStart + lAdvance + (lBounds.left + lBounds.right) / 2f
         val dotRadius = wordSize * 0.17f
         val dotCenterY = baseline + lBounds.top - dotRadius - wordSize * 0.035f
-        canvas.drawText("HOOLI", logoStart, baseline, paint)
+        canvas.drawText("Hooli", logoStart, baseline, paint)
         paint.textSize = size.height * 0.27f
         canvas.save()
         canvas.rotate(-38f, size.width * 0.12f, size.height * 0.27f)
