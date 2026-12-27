@@ -1222,6 +1222,49 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                     val personKey = birthdayIdentity(person)
                                     val pendingCalendar = pendingCalendarChanges.firstOrNull { birthdayIdentity(it) == personKey }
                                     val reminderInstalled = calendarReminderStatuses[personKey] == true
+                                    val telegramDate = telegramBirthdayDates[personKey]
+                                    if (telegramDate != null && acceptedTelegramDates[personKey] != telegramDate) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF7E8)),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                                Text("Дата рождения в Telegram отличается", color = if (darkTheme) Color(0xFFFFD18A) else Color(0xFF8A5700), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                                Text("В телефонной книге: " + person.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = textColor, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
+                                                Text("В Telegram: " + telegramDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                                Spacer(Modifier.height(10.dp))
+                                                Button(
+                                                    onClick = {
+                                                        val telegramBirthday = Birthday(person.name, telegramDate, person.phone)
+                                                        val success = updateContactBirthday(telegramBirthday)
+                                                        if (success) {
+                                                            phoneBirthdays = loadPhoneBirthdays()
+                                                            telegramBirthdayDates = telegramBirthdayDates - personKey
+                                                            acceptedTelegramDates = acceptedTelegramDates - personKey
+                                                            telegramDecisionPrefs.edit().remove(personKey).apply()
+                                                            Toast.makeText(context, "Дата обновлена в телефонной книге и списке.", Toast.LENGTH_LONG).show()
+                                                        } else {
+                                                            Toast.makeText(context, "Не удалось изменить дату в контакте. Проверьте разрешение на запись контактов.", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    shape = RoundedCornerShape(14.dp)
+                                                ) { Text("Обновить по данным Telegram") }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        acceptedTelegramDates = acceptedTelegramDates + (personKey to telegramDate)
+                                                        telegramDecisionPrefs.edit().putString(personKey, telegramDate.toString()).apply()
+                                                        phoneBirthdays = loadPhoneBirthdays()
+                                                        telegramBirthdayDates = telegramBirthdayDates - personKey
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    shape = RoundedCornerShape(14.dp)
+                                                ) { Text("Оставить без изменений") }
+                                            }
+                                        }
+                                    }
                                     Spacer(Modifier.height(8.dp))
                                     if (reminderInstalled && pendingCalendar == null) {
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
