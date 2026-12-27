@@ -118,14 +118,16 @@ class TelegramManager(private val context: Context) {
 
     fun isAuthorized(): Boolean = authStep == "ready"
 
-    fun scanPhonebook(onResult: (List<Birthday>, String) -> Unit) {
+    fun scanPhonebook(onResult: (List<Birthday>, String) -> Unit, onProgress: (Int, String) -> Unit = { _, _ -> }) {
         val active = client
         if (authStep != "ready" || active == null) { onResult(emptyList(), "Сначала подключите Telegram."); return }
         if (!scanRunning.compareAndSet(false, true)) { onResult(emptyList(), "Сканирование уже выполняется."); return }
         Thread({
             try {
+                onProgress(2, "Читаем телефонную книгу…")
                 val local = readPhoneContacts()
                 val byPhone = local.groupBy { it.second }
+                onProgress(5, "Найдено номеров в телефоне: ${local.size}. Загружаем контакты Telegram…")
                 active.send(TdApi.GetContacts()) { response ->
                     if (response is TdApi.Error) {
                         scanRunning.set(false)
@@ -144,13 +146,17 @@ class TelegramManager(private val context: Context) {
                         onResult(emptyList(), "В списке Telegram нет контактов.")
                         return@send
                     }
+                    onProgress(8, "Получено контактов Telegram: ${ids.size}. Сверяем номера…")
                     fun finishScan() {
+                        onProgress(100, "Сканирование завершено.")
                         scanRunning.set(false)
                         val result = found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }
                             .sortedBy { it.name.lowercase(Locale.ROOT) }
                         onResult(result, "Проверено контактов Telegram: " + ids.size + ". Найдено доступных дат рождения: " + result.size + ".")
                     }
                     fun processContact(index: Int) {
+                        val percent = 8 + ((index.toFloat() / ids.size.toFloat()) * 90f).toInt()
+                        onProgress(percent.coerceIn(8, 98), "Проверено $index из ${ids.size} контактов Telegram…")
                         if (index >= ids.size) {
                             finishScan()
                             return
