@@ -1,0 +1,217 @@
+package com.paxios.sync
+
+import android.content.Context
+import android.provider.ContactsContract
+import android.util.Log
+import com.google.i18n.phonenumbers.PhoneNumberUtil
+import org.drinkless.tdlib.Client
+import org.drinkless.tdlib.TdApi
+import java.io.File
+import java.time.LocalDate
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+class TelegramManager(private val context: Context) {
+    companion object { private const val TAG = "PeopleSyncTelegram" }
+    private var client: Client? = null
+    private var apiIdValue = 0
+    private var apiHashValue = ""
+    private var phoneNumber = ""
+    @Volatile private var authStep = "idle"
+    private val scanRunning = AtomicBoolean(false)
+
+    fun start(idText: String, hash: String, phone: String, status: (String) -> Unit) {
+        val id = idText.toIntOrNull()
+        if (id == null || hash.length < 20 || phone.isBlank()) {
+            status("Проверьте api_id, api_hash и номер телефона в международном формате.")
+            return
+        }
+        apiIdValue = id
+        apiHashValue = hash
+        phoneNumber = phone.trim()
+        if (client != null) { status("Клиент Telegram уже запущен."); return }
+        try {
+            File(context.filesDir, "tdlib/files").mkdirs()
+            client = Client.create(Client.ResultHandler { update ->
+                if (update is TdApi.UpdateAuthorizationState) handleAuthorization(update.authorizationState, status)
+            }, Client.ExceptionHandler { error ->
+                Log.e(TAG, "TDLib update error", error)
+                status("Ошибка Telegram: " + (error.message ?: "неизвестная ошибка"))
+            }, Client.ExceptionHandler { error ->
+                Log.e(TAG, "TDLib callback error", error)
+                status("Ошибка Telegram: " + (error.message ?: "неизвестная ошибка"))
+            })
+            status("Запускаем защищённое соединение с Telegram…")
+        } catch (error: Throwable) {
+            Log.e(TAG, "TDLib start failed", error)
+            client = null
+            status("Не удалось запустить TDLib: " + (error.message ?: error.javaClass.simpleName))
+        }
+    }
+
+    private fun handleAuthorization(state: TdApi.AuthorizationState, status: (String) -> Unit) {
+        when (state) {
+            is TdApi.AuthorizationStateWaitTdlibParameters -> {
+                authStep = "parameters"
+                val request = TdApi.SetTdlibParameters().apply {
+                    useTestDc = false
+                    databaseDirectory = File(context.filesDir, "tdlib").absolutePath
+                    filesDirectory = File(context.filesDir, "tdlib/files").absolutePath
+                    databaseEncryptionKey = TelegramCredentialsStore.getOrCreateDatabaseKey(context)
+                    useFileDatabase = true
+                    useChatInfoDatabase = true
+                    useMessageDatabase = true
+                    useSecretChats = false
+                    apiId = apiIdValue
+                    apiHash = apiHashValue
+                    systemLanguageCode = Locale.getDefault().toLanguageTag().ifBlank { "ru" }
+                    deviceModel = android.os.Build.MODEL ?: "Android"
+                    systemVersion = android.os.Build.VERSION.RELEASE ?: ""
+                    applicationVersion = "1.0.0"
+                }
+                client?.send(request) { result ->
+                    if (result is TdApi.Error) status("Ошибка параметров Telegram: " + result.message)
+                }
+                status("Инициализация Telegram…")
+            }
+            is TdApi.AuthorizationStateWaitPhoneNumber -> {
+                authStep = "phone"
+                client?.send(TdApi.SetAuthenticationPhoneNumber(phoneNumber, null)) { result ->
+                    if (result is TdApi.Error) status("Не удалось отправить номер: " + result.message)
+                }
+                status("Запрашиваем код подтверждения…")
+            }
+            is TdApi.AuthorizationStateWaitCode -> { authStep = "code"; status("Введите код из Telegram или SMS.") }
+            is TdApi.AuthorizationStateWaitPassword -> { authStep = "password"; status("Введите пароль двухэтапной проверки Telegram.") }
+            is TdApi.AuthorizationStateWaitEmailAddress -> { authStep = "email"; status("Telegram запросил адрес электронной почты.") }
+            is TdApi.AuthorizationStateWaitEmailCode -> { authStep = "email_code"; status("Введите код из электронной почты.") }
+            is TdApi.AuthorizationStateReady -> { authStep = "ready"; status("Telegram подключён. Можно искать совпадения.") }
+            is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> { authStep = "qr"; status("Подтвердите вход на другом устройстве Telegram: " + state.link) }
+            is TdApi.AuthorizationStateWaitRegistration -> { authStep = "registration"; status("Номер не зарегистрирован в Telegram. Регистрация здесь не поддерживается.") }
+            is TdApi.AuthorizationStateLoggingOut, is TdApi.AuthorizationStateClosing -> status("Завершение сеанса Telegram…")
+            is TdApi.AuthorizationStateClosed -> { client = null; authStep = "idle"; status("Сеанс Telegram закрыт.") }
+            else -> status("Состояние Telegram: " + state.javaClass.simpleName)
+        }
+    }
+
+    fun submitAuthInput(value: String, status: (String) -> Unit) {
+        val input = value.trim()
+        if (input.isBlank()) { status("Введите значение для продолжения."); return }
+        val request: TdApi.Function<*> = when (authStep) {
+            "code" -> TdApi.CheckAuthenticationCode(input)
+            "password" -> TdApi.CheckAuthenticationPassword(input)
+            "email" -> TdApi.SetAuthenticationEmailAddress(input)
+            "email_code" -> TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(input))
+            else -> { status("Сейчас ввод не требуется."); return }
+        }
+        client?.send(request) { result ->
+            if (result is TdApi.Error) status("Telegram: " + result.message)
+        }
+        status("Проверяем данные авторизации…")
+    }
+
+    fun isAuthorized(): Boolean = authStep == "ready"
+
+    fun scanPhonebook(onResult: (List<Birthday>, String) -> Unit) {
+        val active = client
+        if (authStep != "ready" || active == null) { onResult(emptyList(), "Сначала подключите Telegram."); return }
+        if (!scanRunning.compareAndSet(false, true)) { onResult(emptyList(), "Сканирование уже выполняется."); return }
+        Thread({
+            try {
+                val local = readPhoneContacts()
+                val byPhone = local.groupBy { it.second }
+                active.send(TdApi.GetContacts()) { response ->
+                    if (response is TdApi.Error) {
+                        scanRunning.set(false)
+                        onResult(emptyList(), "Не удалось получить контакты Telegram: " + response.message)
+                        return@send
+                    }
+                    if (response !is TdApi.Users) {
+                        scanRunning.set(false)
+                        onResult(emptyList(), "Telegram вернул неожиданный ответ.")
+                        return@send
+                    }
+                    val ids = response.userIds.toList()
+                    val found = java.util.Collections.synchronizedList(mutableListOf<Birthday>())
+                    val remaining = java.util.concurrent.atomic.AtomicInteger(ids.size)
+                    fun finishOne() {
+                        if (remaining.decrementAndGet() == 0) {
+                            scanRunning.set(false)
+                            val result = synchronized(found) {
+                                found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }
+                                    .sortedBy { it.name.lowercase(Locale.ROOT) }
+                            }
+                            onResult(result, "Проверено контактов Telegram: " + ids.size + ". Найдено доступных дат рождения: " + result.size + ".")
+                        }
+                    }
+                    if (ids.isEmpty()) {
+                        scanRunning.set(false)
+                        onResult(emptyList(), "В списке Telegram нет контактов.")
+                        return@send
+                    }
+                    ids.forEach { userId ->
+                        active.send(TdApi.GetUser(userId)) { userResult ->
+                            if (userResult is TdApi.User) {
+                                val normalized = normalizePhone(userResult.phoneNumber)
+                                val matches = if (normalized.isBlank()) emptyList() else byPhone[normalized].orEmpty()
+                                if (matches.size == 1) {
+                                    val localContact = matches.first()
+                                    active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
+                                        if (fullResult is TdApi.UserFullInfo) {
+                                            val date = fullResult.birthdate
+                                            if (date != null && date.day in 1..31 && date.month in 1..12) {
+                                                try {
+                                                    found.add(Birthday(localContact.first, LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day), localContact.third))
+                                                } catch (_: Exception) { }
+                                            }
+                                        }
+                                        finishOne()
+                                    }
+                                } else finishOne()
+                            } else finishOne()
+                        }
+                    }
+                }
+            } catch (error: Throwable) {
+                scanRunning.set(false)
+                Log.e(TAG, "Scan failed", error)
+                onResult(emptyList(), "Ошибка сканирования: " + (error.message ?: error.javaClass.simpleName))
+            }
+        }, "PeopleSync-contact-scan").start()
+    }
+
+    private fun readPhoneContacts(): List<Triple<String, String, String>> {
+        val region = Locale.getDefault().country.ifBlank { "RU" }
+        val result = mutableListOf<Triple<String, String, String>>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID
+        )
+        context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null, null)?.use { cursor ->
+            val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameCol).orEmpty()
+                val phone = normalizePhone(cursor.getString(phoneCol).orEmpty(), region)
+                if (name.isNotBlank() && phone.isNotBlank()) result.add(Triple(name, phone, cursor.getLong(rawCol).toString()))
+            }
+        }
+        return result
+    }
+
+    private fun normalizePhone(value: String, region: String = Locale.getDefault().country.ifBlank { "RU" }): String {
+        return try {
+            val util = PhoneNumberUtil.getInstance()
+            val parsed = util.parse(value, region)
+            if (util.isValidNumber(parsed)) util.format(parsed, PhoneNumberUtil.PhoneNumberFormat.E164) else ""
+        } catch (_: Exception) { "" }
+    }
+
+    fun close() {
+        try { client?.send(TdApi.Close()) { } } catch (_: Exception) { }
+        client = null
+        authStep = "idle"
+    }
+}
