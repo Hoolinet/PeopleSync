@@ -34,13 +34,26 @@ jobs:
         run: |
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+      - name: Подготовить постоянный ключ подписи
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PEOPLESYNC_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || (echo "Missing PEOPLESYNC_KEYSTORE_BASE64 repository secret" && exit 1)
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/peoplesync-stable.jks"
+          echo "PEOPLESYNC_KEYSTORE_PATH=$RUNNER_TEMP/peoplesync-stable.jks" >> "$GITHUB_ENV"
       - name: Собрать APK
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+          PEOPLESYNC_KEYSTORE_PASSWORD: ${{ secrets.PEOPLESYNC_KEYSTORE_PASSWORD }}
+          PEOPLESYNC_KEY_ALIAS: ${{ secrets.PEOPLESYNC_KEY_ALIAS }}
+          PEOPLESYNC_KEY_PASSWORD: ${{ secrets.PEOPLESYNC_KEY_PASSWORD }}
         run: |
           test -n "$TELEGRAM_API_ID" || (echo "Missing TELEGRAM_API_ID repository secret" && exit 1)
           test -n "$TELEGRAM_API_HASH" || (echo "Missing TELEGRAM_API_HASH repository secret" && exit 1)
+          test -n "$PEOPLESYNC_KEYSTORE_PASSWORD" || (echo "Missing PEOPLESYNC_KEYSTORE_PASSWORD repository secret" && exit 1)
+          test -n "$PEOPLESYNC_KEY_ALIAS" || (echo "Missing PEOPLESYNC_KEY_ALIAS repository secret" && exit 1)
+          test -n "$PEOPLESYNC_KEY_PASSWORD" || (echo "Missing PEOPLESYNC_KEY_PASSWORD repository secret" && exit 1)
           gradle --no-daemon -PtelegramApiId="$TELEGRAM_API_ID" -PtelegramApiHash="$TELEGRAM_API_HASH" :app:assembleDebug
       - name: Сохранить APK как артефакт
         uses: actions/upload-artifact@v4
