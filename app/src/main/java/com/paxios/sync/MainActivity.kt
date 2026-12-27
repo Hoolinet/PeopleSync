@@ -731,6 +731,23 @@ private fun PeopleSyncScreen(
         else { scanning = false; status = "Для синхронизации нужны разрешения на чтение и запись контактов." }
     }
 
+    val readContactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasReadContactsPermission = granted &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        if (hasReadContactsPermission) {
+            phoneBirthdays = loadPhoneBirthdays()
+            status = "Доступ к телефонной книге разрешён."
+        } else {
+            status = "Доступ к контактам не предоставлен. Его можно разрешить в настройках приложения."
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            readContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+
     val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         hasReadCalendarPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
         if (result[Manifest.permission.READ_CALENDAR] == true && result[Manifest.permission.WRITE_CALENDAR] == true) {
@@ -1246,7 +1263,12 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                     Spacer(Modifier.height(8.dp))
                                     Text("Список автоматически загружается из телефонной книги и обновляется при изменении контактов.", color = uiMuted, fontSize = 12.sp)
                                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                                        Text("Разрешите доступ к контактам на вкладке «Синхронизация».", color = uiMuted)
+                                        Text("Чтобы загрузить дни рождения, разрешите People Sync доступ к телефонной книге.", color = uiMuted)
+                                        Spacer(Modifier.height(10.dp))
+                                        Button(
+                                            onClick = { readContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS) },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) { Text("Разрешить доступ к контактам") }
                                     } else if (phoneBirthdays.isEmpty()) {
                                         Text("В телефонной книге пока нет сохранённых дат рождения.", color = uiMuted)
                                     }
