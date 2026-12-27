@@ -90,10 +90,13 @@ class MainActivity : ComponentActivity() {
         var contactsNotFound = 0
         entries.forEach { birthday ->
             val rawId = findUniqueRawContact(birthday)
-            if (rawId == null) contactsNotFound++
-            else if (saveContactBirthday(rawId, birthday)) contactsAdded++ else contactsSkipped++
-            if (createCalendar) {
-                if (saveCalendarBirthday(birthday)) eventsAdded++ else eventsSkipped++
+            if (rawId == null) {
+                contactsNotFound++
+            } else {
+                if (saveContactBirthday(rawId, birthday)) contactsAdded++ else contactsSkipped++
+                if (createCalendar) {
+                    if (saveCalendarBirthday(birthday)) eventsAdded++ else eventsSkipped++
+                }
             }
         }
         return "Контакты: добавлено $contactsAdded, пропущено $contactsSkipped. Не найдено однозначного совпадения: $contactsNotFound. Календарь: создано $eventsAdded, пропущено $eventsSkipped."
@@ -114,7 +117,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if (matches.size == 1) return matches.first()
-            if (matches.size > 1) return null
+            return null
         }
         contentResolver.query(
             ContactsContract.Contacts.CONTENT_URI,
@@ -170,7 +173,7 @@ class MainActivity : ComponentActivity() {
             arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()), null
         ) ?: return false
         val calendarId = calendars.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return false
-        val marker = "PeopleSync:${normalize(birthday.name)}:${birthday.date.monthValue}-${birthday.date.dayOfMonth}"
+        val marker = "PeopleSync:" + normalize(birthday.name) + ":" + if (birthday.phone.isNotBlank()) birthday.phone else birthday.date.monthValue.toString() + "-" + birthday.date.dayOfMonth
         contentResolver.query(CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events._ID),
             "${CalendarContract.Events.DESCRIPTION}=?", arrayOf(marker), null)?.use {
             if (it.moveToFirst()) return false
