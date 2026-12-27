@@ -1106,8 +1106,6 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                     calendarOfferVisible = false
                                     calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
                                 } else {
-                                    calendarBulkOfferResolved = true
-                                    calendarBulkOfferPrefs.edit().putBoolean("resolved", true).apply()
                                     calendarPermissionLauncher.launch(permissions)
                                 }
                             }, modifier = Modifier.fillMaxWidth()) { Text("Добавить напоминания для всех") }
