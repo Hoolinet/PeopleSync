@@ -400,10 +400,20 @@ private fun PeopleSyncScreen(
                 birthdaysImported = false
                 calendarOfferVisible = false
                 report = if (found.isEmpty()) "Найдено дат рождения: 0." else "Найдено дат рождения: ${found.size}. Нажмите кнопку переноса в телефонную книгу."
-                if (found.isNotEmpty()) status = message
             }
         }, onProgress = { percent, message ->
             mainHandler.post { scanProgress = percent; scanProgressText = message }
+        }, onPaused = { found, message ->
+            mainHandler.post {
+                scanning = false
+                scanPaused = true
+                scanProgressText = "Пауза: можно перенести найденные даты или продолжить."
+                pendingBirthdays = found
+                birthdaysImported = false
+                calendarOfferVisible = false
+                status = message
+                report = "На паузе найдено дат рождения: ${found.size}. Их уже можно перенести."
+            }
         })
     }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -518,12 +528,26 @@ private fun PeopleSyncScreen(
                         Text("Автоматическая синхронизация", color = Navy, fontWeight = FontWeight.SemiBold)
                         Text("People Sync проверит номера в телефонной книге, сравнит их с контактами Telegram и перенесёт доступные даты рождения в соответствующие контакты.", color = Muted, fontSize = 13.sp)
                         Spacer(Modifier.height(12.dp))
-                        Button(enabled = !scanning, onClick = {
+                        Button(enabled = !scanning && !scanPaused, onClick = {
                             val permissions = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
                             if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) performTelegramScan()
                             else contactsPermissionLauncher.launch(permissions)
                         }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (scanning) "Сканирование · $scanProgress%" else "Сканировать и синхронизировать")
+                        }
+                        if (scanning) {
+                            OutlinedButton(onClick = { telegramManager.pauseScan() }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Поставить сканирование на паузу")
+                            }
+                        } else if (scanPaused) {
+                            Button(onClick = {
+                                scanning = true
+                                scanPaused = false
+                                scanProgressText = "Продолжаем сканирование…"
+                                telegramManager.resumeScan()
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Продолжить сканирование")
+                            }
                         }
                         if (scanning || scanPaused) {
                             val checkedMatch = Regex("Проверено (\\d+) из (\\d+)").find(scanProgressText)
@@ -611,6 +635,7 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("Ближайшие дни рождения", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            Text("Всего именинников: ${phoneBirthdays.size}", color = Blue, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
                             Spacer(Modifier.height(8.dp))
                             Text("Список автоматически загружается из телефонной книги и обновляется при изменении контактов.", color = Muted, fontSize = 12.sp)
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
