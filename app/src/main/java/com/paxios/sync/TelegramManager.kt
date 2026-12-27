@@ -153,7 +153,7 @@ class TelegramManager(private val context: Context) {
                         active.send(TdApi.GetUser(userId)) { userResult ->
                             if (userResult is TdApi.User) {
                                 val normalized = normalizePhone(userResult.phoneNumber)
-                                val matches = if (normalized.isBlank()) emptyList() else byPhone[normalized].orEmpty()
+                                val matches = if (normalized.isBlank()) emptyList() else byPhone[normalized].orEmpty().distinctBy { it.third }
                                 if (matches.size == 1) {
                                     val localContact = matches.first()
                                     active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
@@ -186,12 +186,12 @@ class TelegramManager(private val context: Context) {
         val projection = arrayOf(
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
             ContactsContract.CommonDataKinds.Phone.NUMBER,
-            ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID
+            ContactsContract.CommonDataKinds.Phone.CONTACT_ID
         )
         context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, projection, null, null, null)?.use { cursor ->
             val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
             val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID)
+            val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
             while (cursor.moveToNext()) {
                 val name = cursor.getString(nameCol).orEmpty()
                 val phone = normalizePhone(cursor.getString(phoneCol).orEmpty(), region)
