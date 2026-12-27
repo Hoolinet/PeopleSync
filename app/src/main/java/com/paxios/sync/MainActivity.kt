@@ -473,7 +473,7 @@ if (importing || birthdaysImported) {
     val elapsedMs = (System.currentTimeMillis() - importStartedAt).coerceAtLeast(1L)
     val remainingMs = if (importProgress > 0 && importing) elapsedMs * (100 - importProgress) / importProgress else 0L
     val etaText = if (!importing) "Готово" else if (importProgress == 0) "Рассчитываем время…" else "Осталось примерно " + formatDuration(remainingMs)
-    Text("$importProgress% · Перенесено $checked из \${pendingBirthdays.size}", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+    Text("$importProgress% · Перенесено $checked из ${pendingBirthdays.size}", color = Blue, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
     Text(etaText, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
 }
 if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp)
