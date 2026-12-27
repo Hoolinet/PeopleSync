@@ -548,6 +548,26 @@ private fun PeopleSyncScreen(
                                 }
                             }
                             Text("Изменение применяется сразу и сохраняется после перезапуска приложения.", color = Muted, fontSize = 12.sp)
+                            HorizontalDivider(color = Color(0xFFE7ECF3))
+                            Text("О приложении", color = Navy, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Dev", color = Muted, fontSize = 14.sp)
+                                    Text("HooliLab ©", color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Автор", color = Muted, fontSize = 14.sp)
+                                    Text("Vladimirov Anton V.", color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Дата выпуска", color = Muted, fontSize = 14.sp)
+                                    Text("27.12.2026", color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Номер версии", color = Muted, fontSize = 14.sp)
+                                    Text(BuildConfig.VERSION_NAME, color = Navy, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
