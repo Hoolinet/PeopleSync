@@ -33,6 +33,7 @@ import androidx.compose.material3.*
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -849,7 +850,7 @@ private fun BlueSegmentedProgressBar(progress: Int, animated: Boolean, modifier:
         animationSpec = infiniteRepeatable(animation = tween(1150, easing = LinearEasing)),
         label = "blueSegments"
     )
-    Canvas(modifier.fillMaxWidth().height(22.dp)) {
+    Canvas(modifier.fillMaxWidth().height(22.dp).clipToBounds()) {
         drawRoundRect(color = Color(0xFFE8EDF5), cornerRadius = CornerRadius(size.height / 2f))
         if (animated) {
             val segmentWidth = size.width * 0.045f
