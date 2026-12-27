@@ -621,7 +621,7 @@ private fun PeopleSyncScreen(
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("Telegram подключён", color = Color(0xFF238443), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                if (rememberMe) Text("Вход сохранён на этом телефоне", color = uiMuted, fontSize = 11.sp)
+                                if (rememberMe) Text("Вход сохранён на этом устройстве", color = uiMuted, fontSize = 11.sp)
                             }
                         }
                     } else {
@@ -636,7 +636,7 @@ private fun PeopleSyncScreen(
                                     setRemembered(value)
                                     if (!value) clearCredentials()
                                 })
-                                Text("Запомнить меня на этом телефоне", color = uiNavy, fontSize = 12.sp)
+                                Text("Запомнить меня на этом устройстве", color = uiNavy, fontSize = 12.sp)
                             }
                             Button(onClick = {
                                 if (telegramPhone.isBlank()) {
