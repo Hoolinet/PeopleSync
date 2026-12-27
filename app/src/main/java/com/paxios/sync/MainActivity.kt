@@ -470,6 +470,8 @@ private fun PeopleSyncScreen(
     var calendarReminderStatuses by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var telegramBirthdayDates by remember { mutableStateOf<Map<String, LocalDate>>(emptyMap()) }
     val telegramDecisionPrefs = remember { context.getSharedPreferences("people_sync_telegram_date_decisions", android.content.Context.MODE_PRIVATE) }
+    val calendarBulkOfferPrefs = remember { context.getSharedPreferences("people_sync_calendar_bulk_offer", android.content.Context.MODE_PRIVATE) }
+    var calendarBulkOfferResolved by remember { mutableStateOf(calendarBulkOfferPrefs.getBoolean("resolved", false)) }
     var acceptedTelegramDates by remember { mutableStateOf(telegramDecisionPrefs.all.mapNotNull { (k, v) -> (v as? String)?.let { date -> runCatching { k to LocalDate.parse(date) }.getOrNull() } }.toMap()) }
     var hasReadCalendarPermission by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
@@ -684,7 +686,10 @@ private fun PeopleSyncScreen(
                 calendarUpdatePermissionPending = false
             } else {
                 report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."
+                calendarBulkOfferResolved = true
+                calendarBulkOfferPrefs.edit().putBoolean("resolved", true).apply()
                 calendarOfferVisible = false
+                calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
             }
         } else {
             calendarUpdatePermissionPending = false
@@ -1071,7 +1076,9 @@ private fun PeopleSyncScreen(
     Thread {
         val resultText = sync(pendingBirthdays, false) { value -> mainHandler.post { importProgress = value } }
         mainHandler.post {
-            importing = false; importProgress = 100; birthdaysImported = true; calendarOfferVisible = true
+            importing = false; importProgress = 100; birthdaysImported = true
+            calendarOfferVisible = !calendarBulkOfferResolved && pendingBirthdays.isNotEmpty()
+            phoneBirthdays = loadPhoneBirthdays()
             importResult = resultText; report = "Перенос завершён. " + resultText
         }
     }.start()
@@ -1092,10 +1099,23 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                             Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = uiNavy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                             Button(onClick = {
                                 val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) { report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."; calendarOfferVisible = false }
-                                else calendarPermissionLauncher.launch(permissions)
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Создать напоминания в календаре") }
-                            TextButton(onClick = { calendarOfferVisible = false }, modifier = Modifier.fillMaxWidth()) { Text("Не сейчас") }
+                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+                                    report = sync(pendingBirthdays, true) { } + " Напоминания добавлены в календарь."
+                                    calendarBulkOfferResolved = true
+                                    calendarBulkOfferPrefs.edit().putBoolean("resolved", true).apply()
+                                    calendarOfferVisible = false
+                                    calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                                } else {
+                                    calendarBulkOfferResolved = true
+                                    calendarBulkOfferPrefs.edit().putBoolean("resolved", true).apply()
+                                    calendarPermissionLauncher.launch(permissions)
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Добавить напоминания для всех") }
+                            TextButton(onClick = {
+                                calendarBulkOfferResolved = true
+                                calendarBulkOfferPrefs.edit().putBoolean("resolved", true).apply()
+                                calendarOfferVisible = false
+                            }, modifier = Modifier.fillMaxWidth()) { Text("Отказаться") }
                         }
                     }
                 }
