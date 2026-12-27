@@ -456,7 +456,12 @@ if (importResult.isNotBlank()) Text(importResult, color = Navy, fontSize = 12.sp
 
 private fun nextBirthdayDate(birthday: LocalDate): LocalDate {
     val today = LocalDate.now()
-    var next = LocalDate.of(today.year, birthday.monthValue, birthday.dayOfMonth)
-    if (next.isBefore(today)) next = next.plusYears(1)
+    fun inYear(year: Int): LocalDate = try {
+        LocalDate.of(year, birthday.monthValue, birthday.dayOfMonth)
+    } catch (_: Exception) {
+        LocalDate.of(year, 2, 28)
+    }
+    var next = inYear(today.year)
+    if (next.isBefore(today)) next = inYear(today.year + 1)
     return next
 }
