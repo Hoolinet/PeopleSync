@@ -1361,12 +1361,24 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                         } catch (_: Exception) {
                                             birthdayRefreshNotice = "Не удалось обновить данные"
                                         } finally {
+                                            // После завершения обновления всегда убираем
+                                            // pull-индикатор независимо от результата загрузки.
+                                            pullDistance.floatValue = 0f
                                             birthdayRefreshing = false
                                             kotlinx.coroutines.delay(1800L)
                                             birthdayRefreshNotice = null
                                         }
                                     }
                                 }
+                                // Сбрасываем жест сразу после отпускания пальца.
+                                // Это гарантирует, что индикатор не останется висеть,
+                                // даже если порог обновления не был достигнут.
+                                pullDistance.floatValue = 0f
+                                return Velocity.Zero
+                            }
+
+                            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                // Дополнительный сброс после завершения инерционного скролла.
                                 pullDistance.floatValue = 0f
                                 return Velocity.Zero
                             }
