@@ -353,8 +353,18 @@ class TelegramManager(private val context: Context) {
     }
 
     fun close() {
-        try { client?.send(TdApi.Close()) { } } catch (_: Exception) { }
+        val active = client
         client = null
         authStep = "idle"
+        try {
+            if (active != null) {
+                // Log out first so TDLib removes the authenticated session from its local database.
+                active.send(TdApi.LogOut()) {
+                    try { active.send(TdApi.Close()) { } } catch (_: Exception) { }
+                }
+            }
+        } catch (_: Exception) {
+            try { active?.send(TdApi.Close()) { } } catch (_: Exception) { }
+        }
     }
 }
