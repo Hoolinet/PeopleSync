@@ -241,13 +241,13 @@ class MainActivity : ComponentActivity() {
             val phoneKey = preferred.phone.filter { it.isDigit() }
             val saved = if (phoneKey.isNotBlank()) choices.getString(phoneKey, null) else null
             val savedDate = saved?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            val selectedDate = if (savedDate != null && savedDate in dates) savedDate else preferred.date
+            val selectedDate = if (savedDate != null && dates.contains(savedDate)) savedDate else preferred.date
             Birthday(
                 preferred.name,
                 selectedDate,
                 preferred.phone,
                 dates,
-                dates.size <= 1 || savedDate in dates
+                dates.size <= 1 || (savedDate != null && dates.contains(savedDate))
             )
         }.sortedBy { if (it.dateChosen) nextBirthdayDate(it.date) else LocalDate.MAX }
     }
