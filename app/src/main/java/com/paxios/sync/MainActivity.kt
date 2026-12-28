@@ -2375,16 +2375,26 @@ private fun BlueSegmentedProgressBar(progress: Int, animated: Boolean, modifier:
         animationSpec = infiniteRepeatable(animation = tween(1150, easing = LinearEasing)),
         label = "blueSegments"
     )
-    Canvas(modifier.fillMaxWidth().height(22.dp).clipToBounds()) {
+    Canvas(
+        modifier.fillMaxWidth()
+            .height(22.dp)
+            // Clip moving segments to the rounded track, not the rectangular canvas.
+            .clip(RoundedCornerShape(percent = 50))
+    ) {
         drawRoundRect(color = Color(0xFFE8EDF5), cornerRadius = CornerRadius(size.height / 2f))
         if (animated) {
             val segmentWidth = size.width * 0.045f
             val gap = size.width * 0.018f
             val travel = size.width + segmentWidth
+            val fadeDistance = segmentWidth * 0.85f
             repeat(3) { index ->
                 val x = ((phase * travel + index * (segmentWidth + gap)) % travel) - segmentWidth
+                // Segments fade in only after entering the track and fade out before leaving it.
+                val enterAlpha = ((x + segmentWidth) / fadeDistance).coerceIn(0f, 1f)
+                val exitAlpha = ((size.width - x) / fadeDistance).coerceIn(0f, 1f)
+                val edgeAlpha = minOf(enterAlpha, exitAlpha)
                 drawRoundRect(
-                    color = Color(0xFF1685F8),
+                    color = Color(0xFF1685F8).copy(alpha = edgeAlpha),
                     topLeft = Offset(x, 2.dp.toPx()),
                     size = Size(segmentWidth, size.height - 4.dp.toPx()),
                     cornerRadius = CornerRadius(5.dp.toPx())
