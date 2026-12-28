@@ -115,7 +115,8 @@ class TelegramManager(private val context: Context) {
     fun submitAuthInput(value: String, status: (String) -> Unit) {
         val input = value.trim()
         if (input.isBlank()) { status("Введите значение для продолжения."); return }
-        val request: TdApi.Function<*> = when (authStep) {
+        val submittedStep = authStep
+        val request: TdApi.Function<*> = when (submittedStep) {
             "phone" -> TdApi.SetAuthenticationPhoneNumber(input, null)
             "code" -> TdApi.CheckAuthenticationCode(input)
             "password" -> TdApi.CheckAuthenticationPassword(input)
@@ -123,21 +124,27 @@ class TelegramManager(private val context: Context) {
             "email_code" -> TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(input))
             else -> { status("Сейчас ввод не требуется."); return }
         }
-        status("Проверяем данные авторизации…")
-        client?.send(request) { result ->
+        // Keep the current "enter code/password" prompt while TDLib processes the request.
+        // Replacing it with a generic progress message would hide the input field too early.
+        val activeClient = client
+        if (activeClient == null) {
+            status("Соединение с Telegram потеряно. Нажмите «Подключить Telegram» и повторите попытку.")
+            return
+        }
+        activeClient.send(request) { result ->
             if (result is TdApi.Error) {
-                val message = when {
-                    authStep == "code" && result.message.contains("PHONE_CODE_INVALID", true) ->
-                        "Неверный код подтверждения Telegram. Проверьте код и введите его повторно."
-                    authStep == "code" && result.message.contains("PHONE_CODE_EXPIRED", true) ->
-                        "Срок действия кода Telegram истёк. Запросите новый код и введите его повторно."
-                    authStep == "code" && result.message.contains("PHONE_CODE", true) ->
-                        "Не удалось подтвердить код Telegram. Проверьте его и попробуйте ещё раз."
-                    authStep == "password" ->
+                val message = when (submittedStep) {
+                    "code" -> when {
+                        result.message.contains("PHONE_CODE_EXPIRED", true) ->
+                            "Срок действия кода Telegram истёк. Запросите новый код и введите его повторно."
+                        else ->
+                            "Неверный код подтверждения Telegram. Проверьте код и введите его повторно."
+                    }
+                    "password" ->
                         "Неверный облачный пароль Telegram. Проверьте пароль и введите его повторно."
-                    authStep == "phone" ->
+                    "phone" ->
                         "Telegram не принял номер телефона: ${result.message}. Проверьте номер и попробуйте снова."
-                    authStep == "email_code" ->
+                    "email_code" ->
                         "Неверный код из электронной почты Telegram. Проверьте код и введите его повторно."
                     else -> "Telegram: ${result.message}"
                 }
