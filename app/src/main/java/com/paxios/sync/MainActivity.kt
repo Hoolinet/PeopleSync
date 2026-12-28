@@ -54,8 +54,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -1260,7 +1262,7 @@ private fun PeopleSyncScreen(
                                 telegramAuthStep = "idle"
                                 telegramStatus = "Подключите свой аккаунт Telegram."
                             },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).flowingBorder(RoundedCornerShape(50)),
                             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)
                         ) { Text("Отменить подключение") }
                     } else {
@@ -1338,6 +1340,12 @@ private fun PeopleSyncScreen(
                             }
                             val authInputNeeded = telegramConnectionStarted && telegramAuthStep in setOf("code", "password", "email", "email_code")
                             if (authInputNeeded) {
+                                val nextSecurityStep = telegramAuthStep == "password"
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (nextSecurityStep) Modifier.flowingBorder(RoundedCornerShape(18.dp)).padding(8.dp) else Modifier)
+                                ) {
                                 OutlinedTextField(
                                     value = telegramInput,
                                     onValueChange = { telegramInput = it },
@@ -1385,6 +1393,7 @@ private fun PeopleSyncScreen(
                                     color = uiMuted,
                                     fontSize = 10.sp
                                 )
+                                }
                             }
                             Text(telegramStatus, color = if (telegramStatus.contains("неверн", true) || telegramStatus.contains("ошиб", true) || telegramStatus.contains("истёк", true) || telegramStatus.contains("не принял", true)) Color(0xFFD32F2F) else uiMuted, fontSize = 11.sp)
                         }
@@ -2157,6 +2166,28 @@ private fun formatDuration(milliseconds: Long): String {
     val minutes = totalSeconds / 60L
     val seconds = totalSeconds % 60L
     return if (minutes > 0) "$minutes мин $seconds сек" else "$seconds сек"
+}
+
+@Composable
+private fun Modifier.flowingBorder(
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp)
+): Modifier {
+    val transition = rememberInfiniteTransition(label = "flowing-border")
+    val shift by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "flowing-border-shift"
+    )
+    val brush = Brush.linearGradient(
+        colors = listOf(Color(0xFF2457A6), Color(0xFF8CC8FF), Color.White, Color(0xFF2457A6)),
+        start = androidx.compose.ui.geometry.Offset(shift * 420f, 0f),
+        end = androidx.compose.ui.geometry.Offset(shift * 420f + 220f, 220f)
+    )
+    return this.border(BorderStroke(1.4.dp, brush), shape)
 }
 
 private fun normalizeRussianPhoneInput(input: String): String {
