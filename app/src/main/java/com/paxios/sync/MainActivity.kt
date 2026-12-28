@@ -961,7 +961,8 @@ private fun PeopleSyncScreen(
                             Modifier.width(76.dp).height(36.dp).align(androidx.compose.ui.Alignment.Center).offset(x = (-28).dp, y = (-5).dp).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
-                            }
+                            },
+                            dark = darkTheme
                         )
                         Row(
                             Modifier.align(androidx.compose.ui.Alignment.CenterStart).fillMaxWidth(0.30f).padding(start = 18.dp),
@@ -972,7 +973,7 @@ private fun PeopleSyncScreen(
                         }
                         Text(
                             "Все права защищены © 2026–2027",
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).fillMaxWidth(0.36f).padding(end = 18.dp).offset(y = 1.5.dp),
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).fillMaxWidth(0.40f).padding(end = 18.dp).offset(y = 1.5.dp),
                             color = Color(0xFF9299A3),
                             fontSize = 7.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End,
@@ -1866,9 +1867,9 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
 }
 
 @Composable
-private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
+private fun HooliAuthorLogo(modifier: Modifier = Modifier, dark: Boolean = false) {
     Image(
-        painter = painterResource(id = R.drawable.hooli_logo),
+        painter = painterResource(id = if (dark) R.drawable.hooli_logo_white else R.drawable.hooli_logo),
         contentDescription = "HooliLab",
         modifier = modifier,
         contentScale = ContentScale.Fit
