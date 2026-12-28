@@ -1100,7 +1100,7 @@ private fun PeopleSyncScreen(
                                     }
                                     Text("Kaspersky", color = uiNavy, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                     Text("✓  Угроз не обнаружено", color = Color(0xFF15966F), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                                    Text("Проверено Kaspersky на этом устройстве", color = uiMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text("Проверено антивирусом Kaspersky", color = uiMuted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
