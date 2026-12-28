@@ -958,7 +958,7 @@ private fun PeopleSyncScreen(
                         // Центральная ось логотипа совпадает с центром экрана; боковые подписи
                         // ограничены собственными зонами и не могут заходить на логотип.
                         HooliAuthorLogo(
-                            Modifier.width(76.dp).height(36.dp).align(androidx.compose.ui.Alignment.Center).offset(y = (-5).dp).clickable {
+                            Modifier.width(76.dp).height(36.dp).align(androidx.compose.ui.Alignment.Center).offset(x = (-28).dp, y = (-5).dp).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                             }
