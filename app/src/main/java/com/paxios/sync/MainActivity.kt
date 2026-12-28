@@ -998,9 +998,9 @@ private fun PeopleSyncScreen(
                         Text(
                             "Все права защищены © 2026–2027",
                             modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxWidth(0.40f).padding(end = footerWidth * 0.045f).offset(y = 1.dp),
+                                .fillMaxWidth(0.46f).padding(end = footerWidth * 0.02f).offset(y = 1.dp),
                             color = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273),
-                            fontSize = 9.sp,
+                            fontSize = 8.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End,
                             maxLines = 1,
                             softWrap = false
