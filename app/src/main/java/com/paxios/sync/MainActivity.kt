@@ -99,6 +99,8 @@ class MainActivity : ComponentActivity() {
             val rawId: Long,
             val rawVersion: Long,
             val dataVersion: Long,
+            val isSuperPrimary: Boolean,
+            val isPrimary: Boolean,
             val name: String,
             val phone: String,
             val date: LocalDate
@@ -117,7 +119,7 @@ class MainActivity : ComponentActivity() {
             while (cursor.moveToNext()) rawVersions[cursor.getLong(idCol)] = cursor.getLong(versionCol)
         }
 
-        data class BirthdayRow(val contactId: Long, val rawId: Long, val dataVersion: Long, val rawValue: String, val type: Int, val label: String)
+        data class BirthdayRow(val contactId: Long, val rawId: Long, val dataVersion: Long, val isSuperPrimary: Boolean, val isPrimary: Boolean, val rawValue: String, val type: Int, val label: String)
         val birthdayRows = mutableListOf<BirthdayRow>()
         contentResolver.query(
             ContactsContract.Data.CONTENT_URI,
@@ -125,6 +127,8 @@ class MainActivity : ComponentActivity() {
                 ContactsContract.Data.CONTACT_ID,
                 ContactsContract.Data.RAW_CONTACT_ID,
                 ContactsContract.Data.DATA_VERSION,
+                ContactsContract.Data.IS_SUPER_PRIMARY,
+                ContactsContract.Data.IS_PRIMARY,
                 ContactsContract.CommonDataKinds.Event.START_DATE,
                 ContactsContract.CommonDataKinds.Event.TYPE,
                 ContactsContract.CommonDataKinds.Event.LABEL
@@ -136,6 +140,8 @@ class MainActivity : ComponentActivity() {
             val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
             val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.RAW_CONTACT_ID)
             val versionCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA_VERSION)
+            val superPrimaryCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.IS_SUPER_PRIMARY)
+            val primaryCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.IS_PRIMARY)
             val dateCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE)
             val typeCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.TYPE)
             val labelCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.LABEL)
@@ -149,7 +155,8 @@ class MainActivity : ComponentActivity() {
                 val rawValue = cursor.getString(dateCol).orEmpty()
                 if (parseBirthdayDate(rawValue) == null) continue
                 birthdayRows.add(BirthdayRow(
-                    cursor.getLong(contactCol), cursor.getLong(rawCol), cursor.getLong(versionCol), rawValue, type, label
+                    cursor.getLong(contactCol), cursor.getLong(rawCol), cursor.getLong(versionCol),
+                    cursor.getInt(superPrimaryCol) == 1, cursor.getInt(primaryCol) == 1, rawValue, type, label
                 ))
             }
         }
@@ -186,13 +193,20 @@ class MainActivity : ComponentActivity() {
         val candidates = birthdayRows.mapNotNull { row ->
             val date = parseBirthdayDate(row.rawValue) ?: return@mapNotNull null
             val name = names[row.contactId].orEmpty().ifBlank { "Контакт" }
-            Candidate(row.contactId, row.rawId, rawVersions[row.rawId] ?: 0L, row.dataVersion, name, phones[row.contactId].orEmpty(), date)
+            Candidate(row.contactId, row.rawId, rawVersions[row.rawId] ?: 0L, row.dataVersion,
+                row.isSuperPrimary, row.isPrimary, name, phones[row.contactId].orEmpty(), date)
         }
 
         // Merge linked raw-contact rows only within the same aggregate contact.
         // Never merge different people just because they share a phone number or name.
         return candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
-            rows.maxWithOrNull(compareBy<Candidate> { it.dataVersion }.thenBy { it.rawVersion }.thenBy { it.rawId })
+            rows.maxWithOrNull(
+                compareBy<Candidate> { it.isSuperPrimary }
+                    .thenBy { it.isPrimary }
+                    // Version counters belong to individual raw contacts; never rank
+                    // two linked accounts by their unrelated version numbers.
+                    .thenBy { it.rawId }
+            )
                 ?.let { Birthday(it.name, it.date, it.phone) }
         }.sortedBy { nextBirthdayDate(it.date) }
     }
@@ -226,17 +240,18 @@ class MainActivity : ComponentActivity() {
         }
         return birthdays.associate { birthday ->
             val name = normalize(birthday.name)
-            val nameTokens = name.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+            val nameTokens = birthday.name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
             val match = events.firstOrNull { event ->
                 val title = normalize(event.title)
                 val ownMarker = event.description.startsWith("PeopleSync:$name:")
-                val titleTokens = title.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+                val titleTokens = event.title.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
                 val shared = nameTokens.intersect(titleTokens).size
                 val titleMatch = title == name || title == normalize("День рождения: ${birthday.name}") ||
                     (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) && shared.toDouble() / nameTokens.size >= 0.6)
                 val eventDate = runCatching { java.time.Instant.ofEpochMilli(event.start).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
-                val dateMatch = event.rule.contains("FREQ=YEARLY", true) ||
-                    (eventDate != null && eventDate.monthValue == birthday.date.monthValue && eventDate.dayOfMonth == birthday.date.dayOfMonth)
+                val dateMatch = eventDate != null &&
+                    eventDate.monthValue == birthday.date.monthValue &&
+                    eventDate.dayOfMonth == birthday.date.dayOfMonth
                 (ownMarker || titleMatch) && dateMatch
             }
             birthdayIdentity(birthday) to (match != null && (match.hasAlarm || reminderEventIds.contains(match.id)))
@@ -355,7 +370,7 @@ class MainActivity : ComponentActivity() {
     private fun upsertCalendarBirthday(birthday: Birthday): Boolean {
         return runCatching {
             val nameKey = normalize(birthday.name)
-            val nameTokens = nameKey.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+            val nameTokens = birthday.name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
             // First reuse a matching event already in the user's calendar, including events created manually in Samsung Calendar.
             data class ExistingEvent(val id: Long, val title: String, val description: String, val start: Long, val rule: String, val hasAlarm: Boolean)
             var existing: ExistingEvent? = null
@@ -370,13 +385,14 @@ class MainActivity : ComponentActivity() {
                     val eventStart = cursor.getLong(3)
                     val rule = cursor.getString(4).orEmpty()
                     val eventDate = runCatching { java.time.Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
-                    val titleTokens = title.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }.toSet()
+                    val titleTokens = titleRaw.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
                     val shared = nameTokens.intersect(titleTokens).size
                     val samePerson = description.startsWith("PeopleSync:$nameKey:") ||
                         title == nameKey || title == normalize("День рождения: ${birthday.name}") ||
                         (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) && shared.toDouble() / nameTokens.size >= 0.6)
-                    val sameDate = rule.contains("FREQ=YEARLY", true) ||
-                        (eventDate != null && eventDate.monthValue == birthday.date.monthValue && eventDate.dayOfMonth == birthday.date.dayOfMonth)
+                    val sameDate = eventDate != null &&
+                        eventDate.monthValue == birthday.date.monthValue &&
+                        eventDate.dayOfMonth == birthday.date.dayOfMonth
                     if (samePerson && sameDate) existing = ExistingEvent(cursor.getLong(0), titleRaw, description, eventStart, rule, cursor.getInt(5) == 1)
                 }
             }
@@ -667,8 +683,8 @@ private fun PeopleSyncScreen(
     LaunchedEffect(activePage) {
         if (activePage == "birthdays") refreshBirthdaysAndDetectChanges()
     }
-    LaunchedEffect(phoneBirthdays, activePage, hasReadCalendarPermission) {
-        if (activePage == "birthdays" && hasReadCalendarPermission) {
+    LaunchedEffect(phoneBirthdays, hasReadCalendarPermission) {
+        if (hasReadCalendarPermission) {
             calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
         }
     }
@@ -742,12 +758,6 @@ private fun PeopleSyncScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-            readContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-        }
-    }
-
     val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         hasReadCalendarPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
         if (result[Manifest.permission.READ_CALENDAR] == true && result[Manifest.permission.WRITE_CALENDAR] == true) {
@@ -778,6 +788,16 @@ private fun PeopleSyncScreen(
             status = "Для создания напоминаний нужно разрешить доступ к календарю."
         }
     }
+    LaunchedEffect(hasReadContactsPermission) {
+        if (!hasReadContactsPermission &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            readContactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        } else if (hasReadContactsPermission &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            calendarPermissionLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+        }
+    }
+
     if (!premiumActivated) {
         MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale, surface = Color.White)) {
             Surface(modifier = Modifier.fillMaxSize(), color = Pale) {
