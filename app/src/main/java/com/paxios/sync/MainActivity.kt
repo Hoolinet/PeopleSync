@@ -964,41 +964,57 @@ private fun PeopleSyncScreen(
 
     MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy) else lightColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy)) {
         Scaffold(containerColor = uiBackground, bottomBar = {
-            Surface(color = uiCard, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+            Surface(color = uiBackground, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                 Column(Modifier.navigationBarsPadding()) {
-                    HorizontalDivider(color = uiDivider)
-                    BoxWithConstraints(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, uiDivider, RoundedCornerShape(12.dp)),
-                        contentAlignment = androidx.compose.ui.Alignment.Center
+                    Surface(
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(50),
+                        color = if (darkTheme) Color(0xFF101D30) else Color(0xFFF9FBFE),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (darkTheme) Color(0xFF344C6B) else Color(0xFFDCE4ED)
+                        ),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 2.dp
                     ) {
-                        val footerWidth = maxWidth
-                        val copyrightColor = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273)
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 10.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        BoxWithConstraints(
+                            Modifier.fillMaxSize(),
+                            contentAlignment = androidx.compose.ui.Alignment.Center
                         ) {
-                            HooliAuthorLogo(
-                                Modifier.width((footerWidth * 0.19f).coerceIn(54.dp, 76.dp))
-                                    .height(29.dp)
-                                    .clickable {
-                                        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
-                                        catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
-                                    },
-                                dark = darkTheme
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "Все права защищены © 2026–2027",
-                                modifier = Modifier.weight(1f),
-                                color = copyrightColor,
-                                fontSize = (footerWidth.value * 0.023f).coerceIn(8f, 9.5f).sp,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                            val footerWidth = maxWidth
+                            val copyrightColor = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273)
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                HooliAuthorLogo(
+                                    Modifier.width((footerWidth * 0.15f).coerceIn(42.dp, 58.dp))
+                                        .height(25.dp)
+                                        .clickable {
+                                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
+                                            catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
+                                        },
+                                    dark = darkTheme
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Surface(
+                                    modifier = Modifier.width(1.dp).height(27.dp),
+                                    color = if (darkTheme) Color(0xFF405A7B) else Color(0xFFD5DEE9),
+                                    content = {}
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    "Все права защищены © 2026–2027",
+                                    modifier = Modifier.weight(1f),
+                                    color = copyrightColor,
+                                    fontSize = (footerWidth.value * 0.022f).coerceIn(8f, 9.5f).sp,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
