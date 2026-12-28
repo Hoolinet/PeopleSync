@@ -662,7 +662,7 @@ private fun PeopleSyncScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     val menuPrefs = uiPrefs
     var menuSide by remember { mutableStateOf(menuPrefs.getString("menu_side", "left") ?: "left") }
-    var telegramPhone by remember { mutableStateOf(loadPhone()) }
+    var telegramPhone by remember { mutableStateOf(normalizeRussianPhoneInput(loadPhone())) }
     var rememberMe by remember { mutableStateOf(isRemembered()) }
     var editingCredentials by remember { mutableStateOf(false) }
     var telegramInput by remember { mutableStateOf("") }
@@ -1132,7 +1132,7 @@ private fun PeopleSyncScreen(
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                                 listOf(
                                     "Dev" to "HooliLab © 2026–2027",
-                                    "Author" to "Vladimirov Anton V.",
+                                    "Автор" to "Vladimirov Anton V.",
                                     "Дата выпуска" to "27.12.2026",
                                     "Номер версии" to BuildConfig.VERSION_NAME
                                 ).forEach { (label, value) ->
@@ -1174,7 +1174,7 @@ private fun PeopleSyncScreen(
                             Text("Подключение Telegram", color = uiNavy, fontWeight = FontWeight.SemiBold)
                             Text("Подключите свой аккаунт Telegram. Ключи приложения уже настроены в People Sync.", color = uiMuted, fontSize = 12.sp)
                             Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = it }, label = { Text("Номер телефона (+код страны)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = normalizeRussianPhoneInput(it) }, label = { Text("Код оператора и номер") }, placeholder = { Text("+7 900 123-45-67") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
                             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                 Checkbox(checked = rememberMe, onCheckedChange = { value ->
                                     rememberMe = value
@@ -1940,6 +1940,16 @@ private fun formatDuration(milliseconds: Long): String {
     val minutes = totalSeconds / 60L
     val seconds = totalSeconds % 60L
     return if (minutes > 0) "$minutes мин $seconds сек" else "$seconds сек"
+}
+
+private fun normalizeRussianPhoneInput(input: String): String {
+    val digits = input.filter { it.isDigit() }
+    val nationalDigits = when {
+        digits.startsWith("7") -> digits.drop(1)
+        digits.startsWith("8") -> digits.drop(1)
+        else -> digits
+    }.take(10)
+    return "+7$nationalDigits"
 }
 
 private fun nextBirthdayDate(birthday: LocalDate): LocalDate {
