@@ -957,7 +957,7 @@ private fun PeopleSyncScreen(
                     ) {
                         // Логотип центрируется относительно всего экрана, независимо от ширины подписей.
                         HooliAuthorLogo(
-                            Modifier.width(82.dp).height(38.dp).align(androidx.compose.ui.Alignment.Center).clickable {
+                            Modifier.width(82.dp).height(38.dp).align(androidx.compose.ui.Alignment.Center).offset(y = (-5).dp).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                             }
