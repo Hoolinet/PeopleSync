@@ -1252,7 +1252,7 @@ private fun PeopleSyncScreen(
                                 telegramManager.close()
                                 telegramInput = ""
                                 showTelegramAuthInput = false
-                                telegramPhone = ""
+                                telegramPhone = "+7"
                                 rememberMe = false
                                 setRemembered(false)
                                 clearCredentials()
@@ -1316,7 +1316,7 @@ private fun PeopleSyncScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth(),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (connected) Blue else Color(0xFFB8BEC8),
+                                        containerColor = Blue,
                                         contentColor = Color.White
                                     )
                                 ) { Text("Отменить подключение") }
@@ -1371,7 +1371,7 @@ private fun PeopleSyncScreen(
                                     fontSize = 10.sp
                                 )
                             }
-                            Text(telegramStatus, color = uiMuted, fontSize = 11.sp)
+                            Text(telegramStatus, color = if (telegramStatus.contains("неверн", true) || telegramStatus.contains("ошиб", true) || telegramStatus.contains("истёк", true) || telegramStatus.contains("не принял", true)) Color(0xFFD32F2F) else uiMuted, fontSize = 11.sp)
                         }
                     }
                 }
