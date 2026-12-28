@@ -969,18 +969,18 @@ private fun PeopleSyncScreen(
                     HorizontalDivider(color = uiDivider)
                     BoxWithConstraints(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-                            .height(48.dp)
+                            .height(52.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .border(1.dp, uiDivider, RoundedCornerShape(14.dp)),
                         contentAlignment = androidx.compose.ui.Alignment.Center
                     ) {
-                        // Footer geometry follows the approved reference: left label at 11%,
-                        // Hooli mark at 40%, and copyright aligned to the right at 94%.
+                        // Responsive footer: logo stays on the true center axis;
+                        // side labels get bounded zones and copyright scales on narrow screens.
                         val footerWidth = maxWidth
+                        val copyrightFontSize = (footerWidth.value * 0.016f).coerceIn(5.2f, 6.5f)
                         HooliAuthorLogo(
-                            Modifier.width(footerWidth * 0.16f).height(36.dp)
-                                .align(androidx.compose.ui.Alignment.CenterStart)
-                                .offset(x = footerWidth * 0.35f)
+                            Modifier.width(footerWidth * 0.18f).height(36.dp)
+                                .align(androidx.compose.ui.Alignment.Center)
                                 .clickable {
                                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
@@ -989,18 +989,18 @@ private fun PeopleSyncScreen(
                         )
                         Row(
                             Modifier.align(androidx.compose.ui.Alignment.CenterStart)
-                                .fillMaxWidth(0.36f).padding(start = footerWidth * 0.06f),
+                                .fillMaxWidth(0.35f).padding(start = footerWidth * 0.05f),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
-                            Text("Разработчик", color = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273), fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                            Text("  |  ", color = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273), fontSize = 10.sp, maxLines = 1)
+                            Text("Разработчик", color = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+                            Text("  |  ", color = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273), fontSize = 9.sp, maxLines = 1, softWrap = false)
                         }
                         Text(
                             "Все права защищены © 2026–2027",
                             modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxWidth(0.40f).padding(end = footerWidth * 0.06f),
+                                .fillMaxWidth(0.42f).padding(end = footerWidth * 0.02f),
                             color = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273),
-                            fontSize = 6.5.sp,
+                            fontSize = copyrightFontSize.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End,
                             maxLines = 1,
                             softWrap = false
