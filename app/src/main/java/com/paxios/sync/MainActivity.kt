@@ -1,7 +1,8 @@
 package com.paxios.sync
 
 import android.Manifest
-import android.media.MediaPlayer
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.content.ContentValues
 import android.content.ContentUris
 import android.content.Intent
@@ -675,10 +676,9 @@ private fun PeopleSyncScreen(
                     }
                 )
                 runCatching {
-                    MediaPlayer.create(context, R.raw.tennis_bounce)?.apply {
-                        setOnCompletionListener { it.release() }
-                        start()
-                    }
+                    val tennisTap = ToneGenerator(AudioManager.STREAM_MUSIC, 72)
+                    tennisTap.startTone(ToneGenerator.TONE_PROP_BEEP2, 115)
+                    mainHandler.postDelayed({ tennisTap.release() }, 250)
                 }
                 kotlinx.coroutines.delay(650)
                 introStage = "name"
