@@ -35,8 +35,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.Menu
@@ -63,6 +69,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF173F75)
 private val Blue = Color(0xFF2457A6)
@@ -609,6 +616,7 @@ private fun PeopleSyncScreen(
     var importResult by remember { mutableStateOf("") }
     var activePage by remember { mutableStateOf("sync") }
     var birthdaySearch by remember { mutableStateOf("") }
+    var birthdayRefreshing by remember { mutableStateOf(false) }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     val menuPrefs = uiPrefs
@@ -1289,10 +1297,59 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         }
                         .sortedBy { nextBirthdayDate(it.date) }
 
+                    val birthdayListState = rememberLazyListState()
+                    val refreshScope = rememberCoroutineScope()
+                    val pullDistance = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                    val birthdayPullConnection = remember(activePage, birthdayRefreshing) {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (activePage == "birthdays" && !birthdayRefreshing &&
+                                    available.y > 0f && birthdayListState.firstVisibleItemIndex == 0 &&
+                                    birthdayListState.firstVisibleItemScrollOffset == 0) {
+                                    pullDistance.floatValue = (pullDistance.floatValue + available.y).coerceAtMost(180f)
+                                    return Offset(0f, available.y)
+                                }
+                                return Offset.Zero
+                            }
+
+                            override suspend fun onPreFling(available: Velocity): Velocity {
+                                if (pullDistance.floatValue >= 90f && !birthdayRefreshing) {
+                                    refreshScope.launch {
+                                        birthdayRefreshing = true
+                                        try {
+                                            refreshBirthdaysAndDetectChanges()
+                                            hasReadCalendarPermission =
+                                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+                                            if (hasReadCalendarPermission) {
+                                                calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                                            } else {
+                                                calendarReminderStatuses = emptyMap()
+                                            }
+                                        } finally {
+                                            birthdayRefreshing = false
+                                        }
+                                    }
+                                }
+                                pullDistance.floatValue = 0f
+                                return Velocity.Zero
+                            }
+                        }
+                    }
                     androidx.compose.foundation.lazy.LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
+                        state = birthdayListState,
+                        modifier = Modifier.fillMaxSize().nestedScroll(birthdayPullConnection),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
+                        if (birthdayRefreshing) {
+                            item(key = "birthday_refreshing") {
+                                Text(
+                                    "Обновляем телефонную книгу и напоминания календаря…",
+                                    color = uiBlue,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                                )
+                            }
+                        }
                         item(key = "birthday_intro") {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
