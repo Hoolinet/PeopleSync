@@ -155,10 +155,14 @@ class MainActivity : ComponentActivity() {
                 val isBirthday = type == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ||
                     labelKey in setOf("birthday", "деньрождения", "деньрожденья", "др")
                 if (!isBirthday) continue
+                val rawId = cursor.getLong(rawCol)
+                // Ignore event rows belonging to deleted raw contacts. Android providers
+                // can leave stale Data rows behind after an account/contact merge.
+                if (!rawVersions.containsKey(rawId)) continue
                 val rawValue = cursor.getString(dateCol).orEmpty()
                 if (parseBirthdayDate(rawValue) == null) continue
                 birthdayRows.add(BirthdayRow(
-                    cursor.getLong(contactCol), cursor.getLong(rawCol), cursor.getLong(versionCol),
+                    cursor.getLong(contactCol), rawId, cursor.getLong(versionCol),
                     cursor.getInt(superPrimaryCol) == 1, cursor.getInt(primaryCol) == 1, rawValue, type, label
                 ))
             }
@@ -200,14 +204,17 @@ class MainActivity : ComponentActivity() {
                 row.isSuperPrimary, row.isPrimary, name, phones[row.contactId].orEmpty(), date)
         }
 
-        // Merge linked raw-contact rows only within the same aggregate contact.
+        // Merge linked active raw-contact rows only within the same aggregate contact.
+        // Deleted provider rows are excluded so stale birthdays cannot override current data.
         // Never merge different people just because they share a phone number or name.
         return candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
             rows.maxWithOrNull(
                 compareBy<Candidate> { it.isSuperPrimary }
                     .thenBy { it.isPrimary }
-                    // Version counters belong to individual raw contacts; never rank
-                    // two linked accounts by their unrelated version numbers.
+                    // Prefer the most recently edited birthday row among active linked
+                    // records; stale/deleted raw-contact rows were filtered above.
+                    .thenBy { it.rawVersion }
+                    .thenBy { it.dataVersion }
                     .thenBy { it.rawId }
             )
                 ?.let { Birthday(it.name, it.date, it.phone) }
