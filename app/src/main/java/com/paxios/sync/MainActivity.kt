@@ -969,42 +969,101 @@ private fun PeopleSyncScreen(
                     HorizontalDivider(color = uiDivider)
                     BoxWithConstraints(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-                            .height(52.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .border(1.dp, uiDivider, RoundedCornerShape(14.dp)),
                         contentAlignment = androidx.compose.ui.Alignment.Center
                     ) {
-                        // Responsive footer: logo stays on the true center axis;
-                        // side labels get bounded zones and copyright scales on narrow screens.
                         val footerWidth = maxWidth
-                        val copyrightFontSize = (footerWidth.value * 0.016f).coerceIn(5.2f, 6.5f)
-                        HooliAuthorLogo(
-                            Modifier.width(footerWidth * 0.18f).height(36.dp)
-                                .align(androidx.compose.ui.Alignment.Center)
-                                .clickable {
-                                    try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
-                                    catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
-                                },
-                            dark = darkTheme
-                        )
-                        Row(
-                            Modifier.align(androidx.compose.ui.Alignment.CenterStart)
-                                .fillMaxWidth(0.35f).padding(start = footerWidth * 0.05f),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            Text("Разработчик", color = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273), fontSize = 9.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
-                            Text("  |  ", color = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273), fontSize = 9.sp, maxLines = 1, softWrap = false)
+                        val labelColor = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273)
+                        val copyrightColor = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273)
+                        if (footerWidth < 430.dp) {
+                            // Compact layout: logo gets its own centered row; both labels
+                            // share a second row so copyright is never clipped on narrow phones.
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                HooliAuthorLogo(
+                                    Modifier.width((footerWidth * 0.22f).coerceIn(66.dp, 88.dp))
+                                        .height(34.dp)
+                                        .clickable {
+                                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
+                                            catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
+                                        },
+                                    dark = darkTheme
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 3.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        "Разработчик  |",
+                                        modifier = Modifier.weight(0.9f),
+                                        color = labelColor,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                    Text(
+                                        "Все права защищены © 2026–2027",
+                                        modifier = Modifier.weight(1.5f),
+                                        color = copyrightColor,
+                                        fontSize = 6.5.sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        autoSize = androidx.compose.ui.text.TextAutoSize.StepBased(
+                                            minFontSize = 5.sp,
+                                            maxFontSize = 6.5.sp
+                                        )
+                                    )
+                                }
+                            }
+                        } else {
+                            // Wide layout: three balanced zones; the Hooli mark is on
+                            // the true center axis and both captions stay inside the frame.
+                            Row(
+                                Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 12.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Box(Modifier.weight(1f), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
+                                    Text(
+                                        "Разработчик  |",
+                                        color = labelColor,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                HooliAuthorLogo(
+                                    Modifier.width((footerWidth * 0.18f).coerceIn(76.dp, 112.dp))
+                                        .height(38.dp)
+                                        .clickable {
+                                            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
+                                            catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
+                                        },
+                                    dark = darkTheme
+                                )
+                                Box(Modifier.weight(1f), contentAlignment = androidx.compose.ui.Alignment.CenterEnd) {
+                                    Text(
+                                        "Все права защищены © 2026–2027",
+                                        color = copyrightColor,
+                                        fontSize = (footerWidth.value * 0.016f).coerceIn(6.sp.value, 8.sp.value).sp,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        autoSize = androidx.compose.ui.text.TextAutoSize.StepBased(
+                                            minFontSize = 5.sp,
+                                            maxFontSize = 8.sp
+                                        )
+                                    )
+                                }
+                            }
                         }
-                        Text(
-                            "Все права защищены © 2026–2027",
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxWidth(0.42f).padding(end = footerWidth * 0.02f),
-                            color = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273),
-                            fontSize = copyrightFontSize.sp,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                            maxLines = 1,
-                            softWrap = false
-                        )
                     }
                 }
             }
