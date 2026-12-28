@@ -685,15 +685,15 @@ private fun PeopleSyncScreen(
                     }
                 )
                 kotlinx.coroutines.delay(180)
-                secondOBlink.snapTo(0f)
+                secondOBlink.snapTo(1f)
+                secondOBlink.animateTo(0f, animationSpec = tween(95, easing = FastOutSlowInEasing))
                 runCatching {
                     MediaPlayer.create(context, R.raw.logo_blink)?.apply {
                         setOnCompletionListener { it.release() }
                         start()
                     }
                 }
-                secondOBlink.animateTo(1f, animationSpec = tween(90, easing = FastOutSlowInEasing))
-                secondOBlink.animateTo(0f, animationSpec = tween(180, easing = FastOutSlowInEasing))
+                secondOBlink.animateTo(1f, animationSpec = tween(190, easing = FastOutSlowInEasing))
                 kotlinx.coroutines.delay(500)
                 introStage = "name"
             }
@@ -742,16 +742,17 @@ private fun PeopleSyncScreen(
                                     // A slim navy eyelid briefly sweeps across the second O.
                                     // The original letter silhouette remains unchanged.
                                     if (secondOBlink.value < 0.98f) {
-                                        val blinkWidth = size.width * 0.105f
-                                        val blinkHeight = size.height * 0.012f +
-                                            size.height * 0.185f * (1f - secondOBlink.value)
+                                        val blinkHeight = size.height * 0.225f * (1f - secondOBlink.value)
                                         drawRoundRect(
                                             color = Color(0xFF081426),
                                             topLeft = Offset(
-                                                size.width * 0.615f,
-                                                size.height * 0.665f - blinkHeight / 2f
+                                                size.width * 0.649f,
+                                                size.height * 0.735f - blinkHeight / 2f
                                             ),
-                                            size = androidx.compose.ui.geometry.Size(blinkWidth, blinkHeight),
+                                            size = androidx.compose.ui.geometry.Size(
+                                                size.width * 0.075f,
+                                                blinkHeight.coerceAtLeast(0.5f)
+                                            ),
                                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(blinkHeight / 2f)
                                         )
                                     }
