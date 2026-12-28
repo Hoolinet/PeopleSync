@@ -1,6 +1,7 @@
 package com.paxios.sync
 
 import android.Manifest
+import android.media.MediaPlayer
 import android.content.ContentValues
 import android.content.ContentUris
 import android.content.Intent
@@ -652,6 +653,135 @@ private fun PeopleSyncScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val uiPrefs = remember { context.getSharedPreferences("people_sync_ui", android.content.Context.MODE_PRIVATE) }
+    var displayName by remember { mutableStateOf(uiPrefs.getString("display_name", "").orEmpty()) }
+    var introStage by remember { mutableStateOf(if (displayName.isBlank()) "splash" else "greeting") }
+    var nameDraft by remember { mutableStateOf("") }
+    val ballY = remember { Animatable(-0.22f) }
+
+    LaunchedEffect(introStage) {
+        when (introStage) {
+            "splash" -> {
+                ballY.snapTo(-0.22f)
+                ballY.animateTo(
+                    0.252f,
+                    animationSpec = keyframes {
+                        durationMillis = 2150
+                        -0.22f at 0
+                        0.12f at 430
+                        -0.045f at 760
+                        0.205f at 1180
+                        0.115f at 1480
+                        0.252f at 2050
+                    }
+                )
+                runCatching {
+                    MediaPlayer.create(context, R.raw.tennis_bounce)?.apply {
+                        setOnCompletionListener { it.release() }
+                        start()
+                    }
+                }
+                kotlinx.coroutines.delay(650)
+                introStage = "name"
+            }
+            "greeting" -> {
+                kotlinx.coroutines.delay(1900)
+                introStage = "app"
+            }
+        }
+    }
+
+    if (introStage != "app") {
+        val darkIntro = Color(0xFF081426)
+        Surface(modifier = Modifier.fillMaxSize(), color = darkIntro) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(28.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center
+            ) {
+                when (introStage) {
+                    "splash" -> {
+                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().aspectRatio(876f / 408f),
+                                contentAlignment = androidx.compose.ui.Alignment.TopStart
+                            ) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.hooli_logo_no_dot),
+                                    contentDescription = "Hooli",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Fit
+                                )
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val x = size.width * 0.889f
+                                    val y = size.height * ballY.value.coerceIn(-0.28f, 0.252f)
+                                    drawCircle(
+                                        color = Color(0xFFF05B00),
+                                        radius = size.minDimension * (33f / 408f),
+                                        center = Offset(x, y)
+                                    )
+                                }
+                            }
+                            Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 28.dp))
+                            Text("Важные события рядом", color = Color(0xFFB7C7DF), fontSize = 15.sp, modifier = Modifier.padding(top = 7.dp))
+                        }
+                    }
+                    "name" -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(34.dp))
+                            Text("Как удобно к вам обращаться?", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(18.dp))
+                            OutlinedTextField(
+                                value = nameDraft,
+                                onValueChange = { nameDraft = it.take(40) },
+                                singleLine = true,
+                                placeholder = { Text("Ваше имя") },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Color(0xFF79A9FF),
+                                    unfocusedBorderColor = Color(0xFF536985),
+                                    focusedLabelColor = Color(0xFFB7C7DF),
+                                    cursorColor = Color(0xFFF05B00)
+                                )
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Button(
+                                onClick = {
+                                    val clean = nameDraft.trim()
+                                    if (clean.isNotBlank()) {
+                                        displayName = clean
+                                        uiPrefs.edit().putString("display_name", clean).apply()
+                                        introStage = "app"
+                                    }
+                                },
+                                enabled = nameDraft.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF2457A6),
+                                    disabledContainerColor = Color(0xFF34445D)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Продолжить") }
+                        }
+                    }
+                    "greeting" -> {
+                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                            Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(28.dp))
+                            Text("Добро пожаловать,", color = Color(0xFFB7C7DF), fontSize = 20.sp)
+                            Text(displayName, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     val licensePrefs = remember { context.getSharedPreferences("people_sync_license", android.content.Context.MODE_PRIVATE) }
     // Each app release requires a fresh Premium key entry; an update must not silently bypass the access screen.
     var premiumActivated by remember {
