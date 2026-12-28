@@ -215,12 +215,15 @@ class MainActivity : ComponentActivity() {
         // Never merge different people just because they share a phone number or name.
         return candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
             rows.maxWithOrNull(
-                compareBy<Candidate> { it.isSuperPrimary }
-                    .thenBy { it.isPrimary }
-                    // Prefer the most recently edited birthday row among active linked
-                    // records; stale/deleted raw-contact rows were filtered above.
+                // Samsung may keep several linked raw-contact birthday rows for one
+                // aggregate contact. A previously primary row can be stale after the
+                // user edits the birthday in Samsung Contacts. Prefer the changed
+                // Data row first; use raw-contact version as the next freshness signal.
+                // Primary flags are only tie-breakers, never freshness indicators.
+                compareBy<Candidate> { it.dataVersion }
                     .thenBy { it.rawVersion }
-                    .thenBy { it.dataVersion }
+                    .thenBy { it.isSuperPrimary }
+                    .thenBy { it.isPrimary }
                     .thenBy { it.rawId }
             )
                 ?.let { Birthday(it.name, it.date, it.phone) }
