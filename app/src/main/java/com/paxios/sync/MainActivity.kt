@@ -701,8 +701,7 @@ private fun PeopleSyncScreen(
                                     painter = painterResource(id = R.drawable.hooli_logo_no_dot),
                                     contentDescription = "Hooli",
                                     modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value },
-                                    contentScale = ContentScale.Fit,
-                                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High
+                                    contentScale = ContentScale.Fit
                                 )
                                 Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value }) {
                                     val x = size.width * 0.889f
