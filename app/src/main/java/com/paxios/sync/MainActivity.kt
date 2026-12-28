@@ -952,13 +952,13 @@ private fun PeopleSyncScreen(
                 Column {
                     HorizontalDivider(color = uiDivider)
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                     ) {
                         Text("Author", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFF9AA2AD), fontSize = 11.sp, fontWeight = FontWeight.Medium)
                         Text("  |  ", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFFC6CBD3), fontSize = 11.sp)
                         HooliAuthorLogo(
-                            Modifier.width(100.dp).height(46.dp).clickable {
+                            Modifier.width(82.dp).height(38.dp).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                             }
