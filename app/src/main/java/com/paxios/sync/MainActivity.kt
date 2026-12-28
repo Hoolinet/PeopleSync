@@ -980,7 +980,7 @@ private fun PeopleSyncScreen(
                         HooliAuthorLogo(
                             Modifier.width(footerWidth * 0.16f).height(36.dp)
                                 .align(androidx.compose.ui.Alignment.CenterStart)
-                                .offset(x = footerWidth * 0.37f, y = (-3).dp)
+                                .offset(x = footerWidth * 0.35f)
                                 .clickable {
                                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
@@ -989,7 +989,7 @@ private fun PeopleSyncScreen(
                         )
                         Row(
                             Modifier.align(androidx.compose.ui.Alignment.CenterStart)
-                                .fillMaxWidth(0.36f).padding(start = footerWidth * 0.08f),
+                                .fillMaxWidth(0.36f).padding(start = footerWidth * 0.06f),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
                             Text("Разработчик", color = if (darkTheme) Color(0xFFBFC9D8) else Color(0xFF596273), fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
@@ -998,7 +998,7 @@ private fun PeopleSyncScreen(
                         Text(
                             "Все права защищены © 2026–2027",
                             modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxWidth(0.40f).padding(end = footerWidth * 0.045f).offset(y = 1.dp),
+                                .fillMaxWidth(0.40f).padding(end = footerWidth * 0.06f),
                             color = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273),
                             fontSize = 6.5.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End,
