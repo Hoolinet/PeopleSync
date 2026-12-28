@@ -965,7 +965,7 @@ private fun PeopleSyncScreen(
     MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy) else lightColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy)) {
         Scaffold(containerColor = uiBackground, bottomBar = {
             Surface(color = uiCard, tonalElevation = 0.dp, shadowElevation = 0.dp) {
-                Column {
+                Column(Modifier.navigationBarsPadding()) {
                     HorizontalDivider(color = uiDivider)
                     BoxWithConstraints(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
@@ -980,7 +980,7 @@ private fun PeopleSyncScreen(
                         HooliAuthorLogo(
                             Modifier.width(footerWidth * 0.16f).height(36.dp)
                                 .align(androidx.compose.ui.Alignment.CenterStart)
-                                .offset(x = footerWidth * 0.37f, y = 3.dp)
+                                .offset(x = footerWidth * 0.37f, y = (-3).dp)
                                 .clickable {
                                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
@@ -998,9 +998,9 @@ private fun PeopleSyncScreen(
                         Text(
                             "Все права защищены © 2026–2027",
                             modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxWidth(0.46f).padding(end = footerWidth * 0.02f).offset(y = 1.dp),
+                                .fillMaxWidth(0.40f).padding(end = footerWidth * 0.045f).offset(y = 1.dp),
                             color = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273),
-                            fontSize = 8.sp,
+                            fontSize = 6.5.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End,
                             maxLines = 1,
                             softWrap = false
