@@ -1,6 +1,7 @@
 package com.paxios.sync
 
 import android.Manifest
+import android.media.MediaPlayer
 import android.content.ContentValues
 import android.content.ContentUris
 import android.content.Intent
@@ -684,9 +685,16 @@ private fun PeopleSyncScreen(
                     }
                 )
                 kotlinx.coroutines.delay(180)
-                secondOBlink.snapTo(1f)
-                secondOBlink.animateTo(0.06f, animationSpec = tween(115, easing = FastOutSlowInEasing))
-                secondOBlink.animateTo(1f, animationSpec = tween(150, easing = FastOutSlowInEasing))
+                secondOBlink.snapTo(0f)
+                runCatching {
+                    MediaPlayer.create(context, R.raw.logo_blink)?.apply {
+                        setOnCompletionListener { it.release() }
+                        start()
+                    }
+                }
+                secondOBlink.animateTo(1f, animationSpec = tween(115, easing = FastOutSlowInEasing))
+                secondOBlink.animateTo(0f, animationSpec = tween(70, easing = FastOutSlowInEasing))
+                secondOBlink.animateTo(1f, animationSpec = tween(170, easing = FastOutSlowInEasing))
                 kotlinx.coroutines.delay(500)
                 introStage = "name"
             }
@@ -732,15 +740,22 @@ private fun PeopleSyncScreen(
                                     contentScale = ContentScale.Fit
                                 )
                                 Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value }) {
-                                    // The second "o" briefly closes like an eye after the ball lands.
-                                    drawOval(
-                                        color = Color(0xFF081426),
-                                        topLeft = Offset(size.width * 0.615f, size.height * (0.665f - 0.105f * secondOBlink.value)),
-                                        size = androidx.compose.ui.geometry.Size(
-                                            size.width * 0.105f,
-                                            size.height * 0.210f * secondOBlink.value.coerceAtLeast(0.025f)
+                                    // A slim navy eyelid briefly sweeps across the second O.
+                                    // The original letter silhouette remains unchanged.
+                                    if (secondOBlink.value < 0.98f) {
+                                        val blinkWidth = size.width * 0.105f
+                                        val blinkHeight = size.height * 0.012f +
+                                            size.height * 0.185f * (1f - secondOBlink.value)
+                                        drawRoundRect(
+                                            color = Color(0xFF081426),
+                                            topLeft = Offset(
+                                                size.width * 0.615f,
+                                                size.height * 0.665f - blinkHeight / 2f
+                                            ),
+                                            size = androidx.compose.ui.geometry.Size(blinkWidth, blinkHeight),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(blinkHeight / 2f)
                                         )
-                                    )
+                                    }
                                     val x = size.width * 0.889f
                                     val y = size.height * ballY.value.coerceIn(-0.32f, 0.252f)
                                     drawCircle(
