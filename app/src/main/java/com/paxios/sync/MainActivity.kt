@@ -1,8 +1,6 @@
 package com.paxios.sync
 
 import android.Manifest
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.content.ContentValues
 import android.content.ContentUris
 import android.content.Intent
@@ -59,6 +57,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
@@ -657,29 +656,23 @@ private fun PeopleSyncScreen(
     var displayName by remember { mutableStateOf(uiPrefs.getString("display_name", "").orEmpty()) }
     var introStage by remember { mutableStateOf(if (displayName.isBlank()) "splash" else "greeting") }
     var nameDraft by remember { mutableStateOf("") }
-    val ballY = remember { Animatable(-0.22f) }
+    val ballY = remember { Animatable(-0.30f) }
+    val logoAlpha = remember { Animatable(0.35f) }
 
     LaunchedEffect(introStage) {
         when (introStage) {
             "splash" -> {
-                ballY.snapTo(-0.22f)
+                logoAlpha.snapTo(0.35f)
+                ballY.snapTo(-0.30f)
+                logoAlpha.animateTo(1f, animationSpec = tween(durationMillis = 1900, easing = FastOutSlowInEasing))
+                kotlinx.coroutines.delay(220)
                 ballY.animateTo(
                     0.252f,
-                    animationSpec = keyframes {
-                        durationMillis = 2150
-                        -0.22f at 0
-                        0.12f at 430
-                        -0.045f at 760
-                        0.205f at 1180
-                        0.115f at 1480
-                        0.252f at 2050
-                    }
+                    animationSpec = androidx.compose.animation.core.spring(
+                        dampingRatio = 0.62f,
+                        stiffness = 145f
+                    )
                 )
-                runCatching {
-                    val tennisTap = ToneGenerator(AudioManager.STREAM_MUSIC, 72)
-                    tennisTap.startTone(ToneGenerator.TONE_PROP_BEEP2, 115)
-                    Handler(Looper.getMainLooper()).postDelayed({ tennisTap.release() }, 250)
-                }
                 kotlinx.coroutines.delay(650)
                 introStage = "name"
             }
@@ -707,12 +700,13 @@ private fun PeopleSyncScreen(
                                 Image(
                                     painter = painterResource(id = R.drawable.hooli_logo_no_dot),
                                     contentDescription = "Hooli",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit
+                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value },
+                                    contentScale = ContentScale.Fit,
+                                    filterQuality = androidx.compose.ui.graphics.FilterQuality.High
                                 )
-                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value }) {
                                     val x = size.width * 0.889f
-                                    val y = size.height * ballY.value.coerceIn(-0.28f, 0.252f)
+                                    val y = size.height * ballY.value.coerceIn(-0.32f, 0.252f)
                                     drawCircle(
                                         color = Color(0xFFF05B00),
                                         radius = size.minDimension * (33f / 408f),
@@ -721,7 +715,7 @@ private fun PeopleSyncScreen(
                                 }
                             }
                             Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 28.dp))
-                            Text("Важные события рядом", color = Color(0xFFB7C7DF), fontSize = 15.sp, modifier = Modifier.padding(top = 7.dp))
+                            Text("Важные события рядом", color = Color(0xFFB7C7DF), fontSize = 13.sp, letterSpacing = 0.2.sp, modifier = Modifier.padding(top = 7.dp))
                         }
                     }
                     "name" -> {
@@ -731,9 +725,9 @@ private fun PeopleSyncScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(34.dp))
-                            Text("Как удобно к вам обращаться?", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(18.dp))
+                            Spacer(Modifier.height(30.dp))
+                            Text("Как удобно к вам обращаться?", color = Color(0xFFDCE7F8), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth())
+                            Spacer(Modifier.height(12.dp))
                             OutlinedTextField(
                                 value = nameDraft,
                                 onValueChange = { nameDraft = it.take(40) },
@@ -761,11 +755,17 @@ private fun PeopleSyncScreen(
                                 },
                                 enabled = nameDraft.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF2457A6),
-                                    disabledContainerColor = Color(0xFF34445D)
+                                    containerColor = Color(0xFF3478D4),
+                                    contentColor = Color.White,
+                                    disabledContainerColor = Color(0xFF31527E),
+                                    disabledContentColor = Color(0xFFEAF2FF)
                                 ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text("Продолжить") }
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp, pressedElevation = 1.dp, disabledElevation = 0.dp),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier.fillMaxWidth().height(54.dp)
+                            ) {
+                                Text("Продолжить", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp)
+                            }
                         }
                     }
                     "greeting" -> {
