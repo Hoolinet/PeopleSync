@@ -678,7 +678,7 @@ private fun PeopleSyncScreen(
                 runCatching {
                     val tennisTap = ToneGenerator(AudioManager.STREAM_MUSIC, 72)
                     tennisTap.startTone(ToneGenerator.TONE_PROP_BEEP2, 115)
-                    mainHandler.postDelayed({ tennisTap.release() }, 250)
+                    Handler(Looper.getMainLooper()).postDelayed({ tennisTap.release() }, 250)
                 }
                 kotlinx.coroutines.delay(650)
                 introStage = "name"
