@@ -153,6 +153,8 @@ class TelegramManager(private val context: Context) {
         }
     }
 
+    fun currentAuthStep(): String = authStep
+
     fun isAuthorized(): Boolean = authStep == "ready"
 
     fun scanPhonebook(
