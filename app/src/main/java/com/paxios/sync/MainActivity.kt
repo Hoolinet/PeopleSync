@@ -1167,43 +1167,87 @@ private fun PeopleSyncScreen(
             if (licenseScreen) {
                 AlertDialog(
                     onDismissRequest = { licenseScreen = false; licenseInput = ""; licenseError = "" },
-                    title = { Text("Активация Premium") },
+                    title = {
+                        Text(
+                            "Активация Premium",
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    },
                     text = {
-                        Column {
-                            Text("Введите персональный ключ доступа.")
-                            Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                "Введите персональный ключ доступа.",
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Spacer(Modifier.height(16.dp))
                             OutlinedTextField(
                                 value = licenseInput,
                                 onValueChange = { licenseInput = it.uppercase(Locale.ROOT); licenseError = "" },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true,
-                                placeholder = { Text("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX") },
-                                visualTransformation = PasswordVisualTransformation()
+                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+                                placeholder = {
+                                    Text(
+                                        "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                visualTransformation = PasswordVisualTransformation(),
+                                shape = RoundedCornerShape(12.dp)
                             )
                             if (licenseError.isNotBlank()) {
-                                Text(licenseError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                Text(
+                                    licenseError,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
                             }
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
-                            val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
-                            val digest = java.security.MessageDigest.getInstance("SHA-256")
-                                .digest(normalized.toByteArray(Charsets.UTF_8))
-                                .joinToString("") { "%02x".format(it) }
-                            if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
-                                licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
-                                premiumActivated = true
-                                licenseScreen = false
-                                licenseInput = ""
-                            } else {
-                                licenseError = "Ключ не распознан. Проверьте ввод."
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" },
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f))
+                            ) {
+                                Text("Назад", color = Blue)
                             }
-                        }) { Text("Активировать") }
+                            Button(
+                                onClick = {
+                                    val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
+                                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                        .digest(normalized.toByteArray(Charsets.UTF_8))
+                                        .joinToString("") { "%02x".format(it) }
+                                    if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
+                                        licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
+                                        premiumActivated = true
+                                        licenseScreen = false
+                                        licenseInput = ""
+                                    } else {
+                                        licenseError = "Ключ не распознан. Проверьте ввод."
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Активировать")
+                            }
+                        }
                     },
-                    dismissButton = {
-                        TextButton(onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" }) { Text("Назад") }
-                    }
+                    dismissButton = {}
                 )
             }
         }
