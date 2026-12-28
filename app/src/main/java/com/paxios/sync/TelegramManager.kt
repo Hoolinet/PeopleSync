@@ -123,16 +123,27 @@ class TelegramManager(private val context: Context) {
             "email_code" -> TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(input))
             else -> { status("Сейчас ввод не требуется."); return }
         }
+        status("Проверяем данные авторизации…")
         client?.send(request) { result ->
             if (result is TdApi.Error) {
-                if (authStep == "password") {
-                    status("Неверный облачный пароль Telegram. Проверьте пароль и введите его повторно.")
-                } else {
-                    status("Telegram: " + result.message)
+                val message = when {
+                    authStep == "code" && result.message.contains("PHONE_CODE_INVALID", true) ->
+                        "Неверный код подтверждения Telegram. Проверьте код и введите его повторно."
+                    authStep == "code" && result.message.contains("PHONE_CODE_EXPIRED", true) ->
+                        "Срок действия кода Telegram истёк. Запросите новый код и введите его повторно."
+                    authStep == "code" && result.message.contains("PHONE_CODE", true) ->
+                        "Не удалось подтвердить код Telegram. Проверьте его и попробуйте ещё раз."
+                    authStep == "password" ->
+                        "Неверный облачный пароль Telegram. Проверьте пароль и введите его повторно."
+                    authStep == "phone" ->
+                        "Telegram не принял номер телефона: ${result.message}. Проверьте номер и попробуйте снова."
+                    authStep == "email_code" ->
+                        "Неверный код из электронной почты Telegram. Проверьте код и введите его повторно."
+                    else -> "Telegram: ${result.message}"
                 }
+                status(message)
             }
         }
-        status("Проверяем данные авторизации…")
     }
 
     fun isAuthorized(): Boolean = authStep == "ready"
