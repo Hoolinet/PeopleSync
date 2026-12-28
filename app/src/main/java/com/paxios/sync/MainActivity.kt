@@ -19,6 +19,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -668,10 +669,18 @@ private fun PeopleSyncScreen(
                 kotlinx.coroutines.delay(220)
                 ballY.animateTo(
                     0.252f,
-                    animationSpec = androidx.compose.animation.core.spring(
-                        dampingRatio = 0.62f,
-                        stiffness = 145f
-                    )
+                    animationSpec = keyframes {
+                        durationMillis = 2750
+                        -0.30f at 0 using FastOutSlowInEasing
+                        0.252f at 900 using FastOutSlowInEasing
+                        0.055f at 1320 using FastOutSlowInEasing
+                        0.252f at 1680 using FastOutSlowInEasing
+                        0.165f at 1900 using FastOutSlowInEasing
+                        0.252f at 2140 using FastOutSlowInEasing
+                        0.218f at 2290 using FastOutSlowInEasing
+                        0.252f at 2460 using FastOutSlowInEasing
+                        0.252f at 2750
+                    }
                 )
                 kotlinx.coroutines.delay(650)
                 introStage = "name"
@@ -690,7 +699,12 @@ private fun PeopleSyncScreen(
                 modifier = Modifier.fillMaxSize().padding(28.dp),
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
-                when (introStage) {
+                Crossfade(
+                    targetState = introStage,
+                    animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                    label = "intro-screen-transition"
+                ) { stage ->
+                when (stage) {
                     "splash" -> {
                         Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                             Box(
@@ -725,7 +739,16 @@ private fun PeopleSyncScreen(
                         ) {
                             Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(30.dp))
-                            Text("Как удобно к вам обращаться?", color = Color(0xFFDCE7F8), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, modifier = Modifier.fillMaxWidth())
+                            Text(
+                                "Как удобно к вам обращаться?",
+                                color = Color(0xFFDCE7F8),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             Spacer(Modifier.height(12.dp))
                             OutlinedTextField(
                                 value = nameDraft,
@@ -775,6 +798,7 @@ private fun PeopleSyncScreen(
                             Text(displayName, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
                 }
             }
         }
