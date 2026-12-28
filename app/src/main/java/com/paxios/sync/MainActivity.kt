@@ -1011,14 +1011,10 @@ private fun PeopleSyncScreen(
                                         "Все права защищены © 2026–2027",
                                         modifier = Modifier.weight(1.5f),
                                         color = copyrightColor,
-                                        fontSize = 6.5.sp,
+                                        fontSize = (footerWidth.value * 0.016f).coerceIn(5f, 6.5f).sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                         maxLines = 1,
-                                        softWrap = false,
-                                        autoSize = androidx.compose.ui.text.TextAutoSize.StepBased(
-                                            minFontSize = 5.sp,
-                                            maxFontSize = 6.5.sp
-                                        )
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -1052,14 +1048,10 @@ private fun PeopleSyncScreen(
                                     Text(
                                         "Все права защищены © 2026–2027",
                                         color = copyrightColor,
-                                        fontSize = (footerWidth.value * 0.016f).coerceIn(6.sp.value, 8.sp.value).sp,
+                                        fontSize = (footerWidth.value * 0.016f).coerceIn(6f, 8f).sp,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                         maxLines = 1,
-                                        softWrap = false,
-                                        autoSize = androidx.compose.ui.text.TextAutoSize.StepBased(
-                                            minFontSize = 5.sp,
-                                            maxFontSize = 8.sp
-                                        )
+                                        softWrap = false
                                     )
                                 }
                             }
