@@ -719,29 +719,42 @@ private fun PeopleSyncScreen(
                 ) { stage ->
                 when (stage) {
                     "splash" -> {
-                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier.fillMaxWidth(0.58f).aspectRatio(876f / 408f),
-                                contentAlignment = androidx.compose.ui.Alignment.TopStart
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.hooli_logo_no_dot),
-                                    contentDescription = "Hooli",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Fit
-                                )
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val x = size.width * 0.889f
-                                    val y = size.height * ballY.value.coerceIn(-0.32f, 0.252f)
-                                    drawCircle(
-                                        color = Color(0xFFF05B00),
-                                        radius = size.minDimension * (33f / 408f),
-                                        center = Offset(x, y)
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = androidx.compose.ui.Alignment.Center
+                        ) {
+                            val logoWidth = maxWidth * 0.58f
+                            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier.width(logoWidth).aspectRatio(876f / 408f),
+                                    contentAlignment = androidx.compose.ui.Alignment.TopStart
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.hooli_logo_no_dot),
+                                        contentDescription = "Hooli",
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentScale = ContentScale.Fit
                                     )
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val x = size.width * 0.889f
+                                        val y = size.height * ballY.value.coerceIn(-0.32f, 0.252f)
+                                        drawCircle(
+                                            color = Color(0xFFF05B00),
+                                            radius = size.minDimension * (33f / 408f),
+                                            center = Offset(x, y)
+                                        )
+                                    }
+                                }
+                                // The H starts 65/876 into the logo artwork. Align the P in People
+                                // to that exact vertical, then center the tagline under People Sync.
+                                Column(
+                                    modifier = Modifier.offset(x = logoWidth * (65f / 876f)),
+                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                                ) {
+                                    Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 28.dp))
+                                    Text("Важные события рядом", color = Color(0xFFB7C7DF), fontSize = 13.sp, letterSpacing = 0.2.sp, modifier = Modifier.padding(top = 7.dp))
                                 }
                             }
-                            Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 28.dp))
-                            Text("Важные события рядом", color = Color(0xFFB7C7DF), fontSize = 13.sp, letterSpacing = 0.2.sp, modifier = Modifier.padding(top = 7.dp))
                         }
                     }
                     "name" -> {
