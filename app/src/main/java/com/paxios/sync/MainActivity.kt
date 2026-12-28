@@ -504,6 +504,66 @@ class MainActivity : ComponentActivity() {
             })
             reminderUri != null
         }.getOrDefault(false)
+    }
+
+    private fun cancelCalendarBirthdayReminder(birthday: Birthday): Boolean {
+        return runCatching {
+            val nameKey = normalize(birthday.name)
+            val nameTokens = birthday.name.lowercase(Locale.ROOT)
+                .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
+            data class Match(val id: Long, val description: String)
+            val matches = mutableListOf<Match>()
+            contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE,
+                    CalendarContract.Events.DESCRIPTION, CalendarContract.Events.DTSTART,
+                    CalendarContract.Events.RRULE),
+                "${CalendarContract.Events.DELETED}=0", null, null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val titleRaw = cursor.getString(1).orEmpty()
+                    val title = normalize(titleRaw)
+                    val description = cursor.getString(2).orEmpty()
+                    val eventStart = cursor.getLong(3)
+                    val rule = cursor.getString(4).orEmpty()
+                    val eventDate = runCatching {
+                        java.time.Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate()
+                    }.getOrNull()
+                    val titleTokens = titleRaw.lowercase(Locale.ROOT)
+                        .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
+                    val shared = nameTokens.intersect(titleTokens).size
+                    val samePerson = description.startsWith("PeopleSync:$nameKey:") ||
+                        title == nameKey || title == normalize("День рождения: ${birthday.name}") ||
+                        (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) &&
+                            shared.toDouble() / nameTokens.size >= 0.6)
+                    val sameDate = eventDate != null &&
+                        eventDate.monthValue == birthday.date.monthValue &&
+                        eventDate.dayOfMonth == birthday.date.dayOfMonth
+                    val yearly = rule.split(";").any { it.equals("FREQ=YEARLY", ignoreCase = true) }
+                    if (samePerson && sameDate && yearly) matches.add(Match(cursor.getLong(0), description))
+                }
+            }
+            if (matches.isEmpty()) return@runCatching false
+            var changed = false
+            matches.forEach { event ->
+                if (event.description.startsWith("PeopleSync:$nameKey:")) {
+                    if (contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id), null, null) > 0) changed = true
+                } else {
+                    val deleted = contentResolver.delete(
+                        CalendarContract.Reminders.CONTENT_URI,
+                        "${CalendarContract.Reminders.EVENT_ID}=?",
+                        arrayOf(event.id.toString())
+                    )
+                    contentResolver.update(
+                        ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id),
+                        ContentValues().apply { put(CalendarContract.Events.HAS_ALARM, 0) },
+                        null, null
+                    )
+                    if (deleted > 0) changed = true
+                }
+            }
+            changed
+        }.getOrDefault(false)
     }}
 
 /**
@@ -641,6 +701,7 @@ private fun PeopleSyncScreen(
         })
     }
     var selectedCalendarUpdate by remember { mutableStateOf<Birthday?>(null) }
+    var selectedReminderCancellation by remember { mutableStateOf<Birthday?>(null) }
     var showCalendarChanges by remember { mutableStateOf(false) }
     var calendarUpdatePermissionPending by remember { mutableStateOf(false) }
     var birthdaysImported by remember { mutableStateOf(false) }
@@ -1655,6 +1716,13 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                             Spacer(Modifier.width(6.dp))
                                             Text("Напоминание установлено", color = if (darkTheme) Color(0xFF8FE0A7) else Color(0xFF267A3B), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         }
+                                        Spacer(Modifier.height(6.dp))
+                                        OutlinedButton(
+                                            onClick = { selectedReminderCancellation = person },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(18.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = if (darkTheme) Color(0xFFFF9A9A) else Color(0xFFB3261E))
+                                        ) { Text("Отменить напоминание") }
                                     } else {
                                         OutlinedButton(
                                             onClick = {
@@ -1689,6 +1757,38 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                             }
                         }
                     }
+                }
+                selectedReminderCancellation?.let { birthdayToCancel ->
+                    AlertDialog(
+                        onDismissRequest = { selectedReminderCancellation = null },
+                        title = { Text("Отменить напоминание?") },
+                        text = { Text("Уведомление о дне рождения для контакта «${birthdayToCancel.name}» будет отключено. Дата рождения в телефонной книге останется без изменений.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+                                    val success = cancelCalendarBirthdayReminder(birthdayToCancel)
+                                    if (success) {
+                                        calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                                        Toast.makeText(context, "Напоминание отменено.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        Toast.makeText(context, "Не удалось отменить напоминание.", Toast.LENGTH_LONG).show()
+                                    }
+                                } else {
+                                    Toast.makeText(context, "Разрешите доступ к календарю и повторите действие.", Toast.LENGTH_LONG).show()
+                                    calendarUpdatePermissionPending = true
+                                    calendarPermissionLauncher.launch(permissions)
+                                }
+                                selectedReminderCancellation = null
+                            }) { Text("Отменить") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { selectedReminderCancellation = null }) { Text("Оставить") }
+                        },
+                        containerColor = uiCard,
+                        titleContentColor = uiNavy,
+                        textContentColor = uiMuted
+                    )
                 }
                 if (showCalendarChanges) {
                     val dismissCalendarChanges = {

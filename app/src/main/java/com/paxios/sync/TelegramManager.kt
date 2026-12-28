@@ -124,7 +124,13 @@ class TelegramManager(private val context: Context) {
             else -> { status("Сейчас ввод не требуется."); return }
         }
         client?.send(request) { result ->
-            if (result is TdApi.Error) status("Telegram: " + result.message)
+            if (result is TdApi.Error) {
+                if (authStep == "password") {
+                    status("Неверный облачный пароль Telegram. Проверьте пароль и введите его повторно.")
+                } else {
+                    status("Telegram: " + result.message)
+                }
+            }
         }
         status("Проверяем данные авторизации…")
     }
