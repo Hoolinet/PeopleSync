@@ -75,7 +75,7 @@ private val Blue = Color(0xFF2457A6)
 private val Pale = Color(0xFFF4F7FC)
 private val Muted = Color(0xFF66748A)
 
-data class Birthday(val name: String, val date: LocalDate, val phone: String = "")
+data class Birthday(val name: String, val date: LocalDate, val phone: String = "", val alternativeDates: List<LocalDate> = emptyList(), val dateChosen: Boolean = true)
 
 private fun birthdayIdentity(item: Birthday): String = if (item.phone.isNotBlank()) item.phone.filter { it.isDigit() } else normalize(item.name)
 
@@ -213,21 +213,43 @@ class MainActivity : ComponentActivity() {
         // Merge linked active raw-contact rows only within the same aggregate contact.
         // Deleted provider rows are excluded so stale birthdays cannot override current data.
         // Never merge different people just because they share a phone number or name.
-        return candidates.groupBy { it.contactId }.values.mapNotNull { rows ->
+        // First merge linked rows by aggregate contact, then merge duplicated
+        // Google/Samsung contact records by normalized mobile number. Phone is the
+        // primary identity; name is never used to merge different records.
+        val activePerContact = candidates.groupBy { it.contactId }.mapNotNull { (_, rows) ->
             rows.maxWithOrNull(
-                // Samsung may keep several linked raw-contact birthday rows for one
-                // aggregate contact. A previously primary row can be stale after the
-                // user edits the birthday in Samsung Contacts. Prefer the changed
-                // Data row first; use raw-contact version as the next freshness signal.
-                // Primary flags are only tie-breakers, never freshness indicators.
                 compareBy<Candidate> { it.dataVersion }
                     .thenBy { it.rawVersion }
                     .thenBy { it.isSuperPrimary }
                     .thenBy { it.isPrimary }
                     .thenBy { it.rawId }
             )
-                ?.let { Birthday(it.name, it.date, it.phone) }
-        }.sortedBy { nextBirthdayDate(it.date) }
+        }
+        val choices = getSharedPreferences("people_sync_duplicate_birthday_choices", MODE_PRIVATE)
+        return activePerContact.groupBy { candidate ->
+            val digits = candidate.phone.filter { it.isDigit() }
+            if (digits.isNotBlank()) "phone:$digits" else "contact:${candidate.contactId}"
+        }.values.mapNotNull { rows ->
+            val preferred = rows.maxWithOrNull(
+                compareBy<Candidate> { it.dataVersion }
+                    .thenBy { it.rawVersion }
+                    .thenBy { it.isSuperPrimary }
+                    .thenBy { it.isPrimary }
+                    .thenBy { it.rawId }
+            ) ?: return@mapNotNull null
+            val dates = rows.map { it.date }.distinct().sorted()
+            val phoneKey = preferred.phone.filter { it.isDigit() }
+            val saved = if (phoneKey.isNotBlank()) choices.getString(phoneKey, null) else null
+            val savedDate = saved?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val selectedDate = if (savedDate != null && savedDate in dates) savedDate else preferred.date
+            Birthday(
+                preferred.name,
+                selectedDate,
+                preferred.phone,
+                dates,
+                dates.size <= 1 || savedDate in dates
+            )
+        }.sortedBy { if (it.dateChosen) nextBirthdayDate(it.date) else LocalDate.MAX }
     }
 
     private fun loadCalendarReminderStatuses(birthdays: List<Birthday>): Map<String, Boolean> {
