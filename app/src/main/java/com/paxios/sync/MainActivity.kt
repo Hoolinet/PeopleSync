@@ -968,33 +968,33 @@ private fun PeopleSyncScreen(
                 Column(Modifier.navigationBarsPadding()) {
                     HorizontalDivider(color = uiDivider)
                     BoxWithConstraints(
-                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-                            .height(60.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, uiDivider, RoundedCornerShape(14.dp)),
+                        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .border(1.dp, uiDivider, RoundedCornerShape(12.dp)),
                         contentAlignment = androidx.compose.ui.Alignment.Center
                     ) {
                         val footerWidth = maxWidth
                         val copyrightColor = if (darkTheme) Color(0xFFDCE4F0) else Color(0xFF596273)
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
                             HooliAuthorLogo(
-                                Modifier.width((footerWidth * 0.28f).coerceIn(68.dp, 104.dp))
-                                    .height(40.dp)
+                                Modifier.width((footerWidth * 0.19f).coerceIn(54.dp, 76.dp))
+                                    .height(29.dp)
                                     .clickable {
                                         try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                         catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                                     },
                                 dark = darkTheme
                             )
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 "Все права защищены © 2026–2027",
                                 modifier = Modifier.weight(1f),
                                 color = copyrightColor,
-                                fontSize = (footerWidth.value * 0.024f).coerceIn(6.5f, 10f).sp,
+                                fontSize = (footerWidth.value * 0.023f).coerceIn(8f, 9.5f).sp,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                 maxLines = 1,
                                 softWrap = false
