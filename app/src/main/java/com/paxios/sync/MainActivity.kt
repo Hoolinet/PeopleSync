@@ -1318,18 +1318,19 @@ private fun PeopleSyncScreen(
                 Modifier.fillMaxSize()
                     .pointerInput(activePage) {
                         var horizontalDrag = 0f
+                        val swipeThreshold = 72.dp.toPx()
+                        val pageOrder = listOf("sync", "birthdays", "guide", "settings", "about")
                         detectHorizontalDragGestures(
                             onHorizontalDrag = { change, amount ->
                                 horizontalDrag += amount
                                 change.consume()
                             },
                             onDragEnd = {
-                                if (horizontalDrag > 90f) {
-                                    activePage = when (activePage) {
-                                        "guide" -> "birthdays"
-                                        "birthdays" -> "sync"
-                                        else -> activePage
-                                    }
+                                val currentIndex = pageOrder.indexOf(activePage)
+                                if (currentIndex >= 0 && kotlin.math.abs(horizontalDrag) >= swipeThreshold) {
+                                    // Swipe left opens the next section; swipe right returns to the previous one.
+                                    val nextIndex = if (horizontalDrag < 0f) currentIndex + 1 else currentIndex - 1
+                                    if (nextIndex in pageOrder.indices) activePage = pageOrder[nextIndex]
                                 }
                                 horizontalDrag = 0f
                             },
