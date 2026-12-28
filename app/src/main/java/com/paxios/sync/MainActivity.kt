@@ -1,7 +1,6 @@
 package com.paxios.sync
 
 import android.Manifest
-import android.media.MediaPlayer
 import android.content.ContentValues
 import android.content.ContentUris
 import android.content.Intent
@@ -659,16 +658,12 @@ private fun PeopleSyncScreen(
     var introStage by remember { mutableStateOf(if (displayName.isBlank()) "splash" else "greeting") }
     var nameDraft by remember { mutableStateOf("") }
     val ballY = remember { Animatable(-0.30f) }
-    val logoAlpha = remember { Animatable(0.35f) }
-    val secondOBlink = remember { Animatable(1f) }
-
     LaunchedEffect(introStage) {
         when (introStage) {
             "splash" -> {
-                logoAlpha.snapTo(0.35f)
+                // Keep the vector logo fully opaque and static for crisp edges.
+                // Only the orange accent dot retains its gentle entrance motion.
                 ballY.snapTo(-0.30f)
-                logoAlpha.animateTo(1f, animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing))
-                kotlinx.coroutines.delay(90)
                 ballY.animateTo(
                     0.252f,
                     animationSpec = keyframes {
@@ -684,16 +679,6 @@ private fun PeopleSyncScreen(
                         0.252f at 2750
                     }
                 )
-                kotlinx.coroutines.delay(180)
-                secondOBlink.snapTo(1f)
-                secondOBlink.animateTo(0f, animationSpec = tween(95, easing = FastOutSlowInEasing))
-                runCatching {
-                    MediaPlayer.create(context, R.raw.logo_blink)?.apply {
-                        setOnCompletionListener { it.release() }
-                        start()
-                    }
-                }
-                secondOBlink.animateTo(1f, animationSpec = tween(190, easing = FastOutSlowInEasing))
                 kotlinx.coroutines.delay(500)
                 introStage = "name"
             }
@@ -735,27 +720,10 @@ private fun PeopleSyncScreen(
                                 Image(
                                     painter = painterResource(id = R.drawable.hooli_logo_no_dot),
                                     contentDescription = "Hooli",
-                                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value },
+                                    modifier = Modifier.fillMaxSize(),
                                     contentScale = ContentScale.Fit
                                 )
-                                Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value }) {
-                                    // A slim navy eyelid briefly sweeps across the second O.
-                                    // The original letter silhouette remains unchanged.
-                                    if (secondOBlink.value < 0.98f) {
-                                        val blinkHeight = size.height * 0.225f * (1f - secondOBlink.value)
-                                        drawRoundRect(
-                                            color = Color(0xFF081426),
-                                            topLeft = Offset(
-                                                size.width * 0.649f,
-                                                size.height * 0.735f - blinkHeight / 2f
-                                            ),
-                                            size = androidx.compose.ui.geometry.Size(
-                                                size.width * 0.075f,
-                                                blinkHeight.coerceAtLeast(0.5f)
-                                            ),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(blinkHeight / 2f)
-                                        )
-                                    }
+                                Canvas(modifier = Modifier.fillMaxSize()) {
                                     val x = size.width * 0.889f
                                     val y = size.height * ballY.value.coerceIn(-0.32f, 0.252f)
                                     drawCircle(
