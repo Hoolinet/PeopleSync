@@ -692,9 +692,8 @@ private fun PeopleSyncScreen(
                         start()
                     }
                 }
-                secondOBlink.animateTo(1f, animationSpec = tween(115, easing = FastOutSlowInEasing))
-                secondOBlink.animateTo(0f, animationSpec = tween(70, easing = FastOutSlowInEasing))
-                secondOBlink.animateTo(1f, animationSpec = tween(170, easing = FastOutSlowInEasing))
+                secondOBlink.animateTo(1f, animationSpec = tween(90, easing = FastOutSlowInEasing))
+                secondOBlink.animateTo(0f, animationSpec = tween(180, easing = FastOutSlowInEasing))
                 kotlinx.coroutines.delay(500)
                 introStage = "name"
             }
