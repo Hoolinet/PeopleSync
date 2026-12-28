@@ -1481,8 +1481,44 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                         }
                                     }
                                     if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
-                                    Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                    if (person.dateChosen) {
+                                        Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                    } else {
+                                        Text("Нужно выбрать дату рождения", color = if (darkTheme) Color(0xFFFFD18A) else Color(0xFF9A5A00), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    }
                                     val personKey = birthdayIdentity(person)
+                                    if (person.alternativeDates.size > 1 && !person.dateChosen) {
+                                        Spacer(Modifier.height(10.dp))
+                                        Card(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            colors = CardDefaults.cardColors(containerColor = if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF7E8)),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                                Text("Найдены разные даты в дубликатах контакта", color = if (darkTheme) Color(0xFFFFD18A) else Color(0xFF8A5700), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                                Text("Номер телефона совпадает. Выберите правильную дату — решение сохранится для этого номера.", color = textColor, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                                                person.alternativeDates.forEach { optionDate ->
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            val digits = person.phone.filter { it.isDigit() }
+                                                            if (digits.isNotBlank()) {
+                                                                context.getSharedPreferences("people_sync_duplicate_birthday_choices", android.content.Context.MODE_PRIVATE)
+                                                                    .edit().putString(digits, optionDate.toString()).apply()
+                                                            }
+                                                            phoneBirthdays = phoneBirthdays.map { current ->
+                                                                if (birthdayIdentity(current) == personKey) current.copy(date = optionDate, dateChosen = true) else current
+                                                            }.sortedBy { nextBirthdayDate(it.date) }
+                                                            Toast.makeText(context, "Дата рождения сохранена.", Toast.LENGTH_SHORT).show()
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        shape = RoundedCornerShape(12.dp)
+                                                    ) {
+                                                        Text("Выбрать " + optionDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     val pendingCalendar = pendingCalendarChanges.firstOrNull { birthdayIdentity(it) == personKey }
                                     val reminderInstalled = calendarReminderStatuses[personKey] == true
                                     val telegramDate = telegramBirthdayDates[personKey]
