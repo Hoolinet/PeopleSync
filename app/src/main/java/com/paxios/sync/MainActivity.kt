@@ -617,6 +617,7 @@ private fun PeopleSyncScreen(
     var activePage by remember { mutableStateOf("sync") }
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
+    var birthdayRefreshNotice by remember { mutableStateOf<String?>(null) }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
     val menuPrefs = uiPrefs
@@ -1316,6 +1317,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                 if (pullDistance.floatValue >= 90f && !birthdayRefreshing) {
                                     refreshScope.launch {
                                         birthdayRefreshing = true
+                                        birthdayRefreshNotice = "Обновляем телефонную книгу и календарь…"
                                         try {
                                             refreshBirthdaysAndDetectChanges()
                                             hasReadCalendarPermission =
@@ -1325,8 +1327,13 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                             } else {
                                                 calendarReminderStatuses = emptyMap()
                                             }
+                                            birthdayRefreshNotice = "Данные обновлены"
+                                        } catch (_: Exception) {
+                                            birthdayRefreshNotice = "Не удалось обновить данные"
                                         } finally {
                                             birthdayRefreshing = false
+                                            kotlinx.coroutines.delay(1800L)
+                                            birthdayRefreshNotice = null
                                         }
                                     }
                                 }
@@ -1340,14 +1347,43 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         modifier = Modifier.fillMaxSize().nestedScroll(birthdayPullConnection),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
-                        if (birthdayRefreshing) {
-                            item(key = "birthday_refreshing") {
-                                Text(
-                                    "Обновляем телефонную книгу и напоминания календаря…",
-                                    color = uiBlue,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
-                                )
+                        if (birthdayRefreshNotice != null) {
+                            item(key = "birthday_refresh_notice") {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                                    color = if (birthdayRefreshing) uiCard else if (birthdayRefreshNotice == "Данные обновлены") {
+                                        if (darkTheme) Color(0xFF203D36) else Color(0xFFE7F5E9)
+                                    } else {
+                                        if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF3E0)
+                                    },
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                    ) {
+                                        if (birthdayRefreshing) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                                color = uiBlue
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                        } else {
+                                            Text(
+                                                if (birthdayRefreshNotice == "Данные обновлены") "✓" else "!",
+                                                color = if (birthdayRefreshNotice == "Данные обновлены") Color(0xFF2E9D50) else uiBlue,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                        }
+                                        Text(
+                                            birthdayRefreshNotice.orEmpty(),
+                                            color = uiNavy,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
                             }
                         }
                         item(key = "birthday_intro") {
