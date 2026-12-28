@@ -94,7 +94,25 @@ class TelegramManager(private val context: Context) {
                 } else {
                     authStep = "phone"
                     client?.send(TdApi.SetAuthenticationPhoneNumber(phoneNumber, null)) { result ->
-                        if (result is TdApi.Error) status("Не удалось отправить номер: " + result.message)
+                        if (result is TdApi.Error) {
+                            val raw = result.message
+                            val retrySeconds = Regex("retry after\\s+(\\d+)", RegexOption.IGNORE_CASE)
+                                .find(raw)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                            val message = if (retrySeconds != null) {
+                                val hours = retrySeconds / 3600
+                                val minutes = (retrySeconds % 3600) / 60
+                                val seconds = retrySeconds % 60
+                                val wait = buildString {
+                                    if (hours > 0) append("$hours ч ")
+                                    if (minutes > 0 || hours > 0) append("$minutes мин")
+                                    else append("$seconds сек")
+                                }.trim()
+                                "Telegram временно ограничил отправку кодов. Повторите запрос примерно через $wait. Отмена подключения не снимает ограничение Telegram."
+                            } else {
+                                "Не удалось отправить код Telegram: $raw"
+                            }
+                            status(message)
+                        }
                     }
                     status("Запрашиваем код подтверждения…")
                 }
