@@ -1247,6 +1247,22 @@ private fun PeopleSyncScreen(
                                 if (rememberMe) Text("Вход сохранён на этом устройстве", color = uiMuted, fontSize = 11.sp)
                             }
                         }
+                        Button(
+                            onClick = {
+                                telegramManager.close()
+                                telegramInput = ""
+                                showTelegramAuthInput = false
+                                telegramPhone = ""
+                                rememberMe = false
+                                setRemembered(false)
+                                clearCredentials()
+                                telegramConnectionStarted = false
+                                telegramAuthStep = "idle"
+                                telegramStatus = "Подключите свой аккаунт Telegram."
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)
+                        ) { Text("Отменить подключение") }
                     } else {
                         Column(Modifier.padding(16.dp)) {
                             Text("Подключение Telegram", color = uiNavy, fontWeight = FontWeight.SemiBold)
