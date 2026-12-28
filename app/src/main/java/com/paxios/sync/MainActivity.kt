@@ -731,6 +731,8 @@ private fun PeopleSyncScreen(
     var editingCredentials by remember { mutableStateOf(false) }
     var telegramInput by remember { mutableStateOf("") }
     var showTelegramAuthInput by remember { mutableStateOf(false) }
+    var telegramConnectionStarted by remember { mutableStateOf(false) }
+    var telegramAuthStep by remember { mutableStateOf("idle") }
     var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var hasReadContactsPermission by remember {
@@ -1259,33 +1261,63 @@ private fun PeopleSyncScreen(
                                 })
                                 Text("Запомнить меня на этом устройстве", color = uiNavy, fontSize = 12.sp)
                             }
-                            Button(onClick = {
-                                if (telegramPhone.isBlank()) {
-                                    telegramStatus = "Введите номер телефона с кодом страны."
-                                } else {
-                                    if (rememberMe) {
-                                        if (!savePhone(telegramPhone)) {
-                                            telegramStatus = "Не удалось безопасно сохранить номер на устройстве."
-                                            return@Button
+                            if (!telegramConnectionStarted) {
+                                Button(onClick = {
+                                    if (telegramPhone.isBlank()) {
+                                        telegramStatus = "Введите номер телефона с кодом страны."
+                                    } else {
+                                        if (rememberMe) {
+                                            if (!savePhone(telegramPhone)) {
+                                                telegramStatus = "Не удалось безопасно сохранить номер на устройстве."
+                                                return@Button
+                                            }
+                                            setRemembered(true)
                                         }
-                                        setRemembered(true)
+                                        telegramConnectionStarted = true
+                                        telegramAuthStep = "starting"
+                                        telegramManager.start(telegramPhone) { message ->
+                                            mainHandler.post {
+                                                telegramStatus = message
+                                                telegramAuthStep = telegramManager.currentAuthStep()
+                                            }
+                                        }
                                     }
-                                    telegramManager.start(telegramPhone) { message -> mainHandler.post { telegramStatus = message } }
-                                }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("Подключить Telegram") }
-                            val authInputNeeded = telegramStatus.contains("Введите код") ||
-                                telegramStatus.contains("Введите пароль") ||
-                                telegramStatus.contains("адрес электронной") ||
-                                telegramStatus.contains("Введите значение") ||
-                                telegramStatus.contains("Неверный код подтверждения") ||
-                                telegramStatus.contains("Срок действия кода") ||
-                                telegramStatus.contains("Не удалось подтвердить код") ||
-                                telegramStatus.contains("Неверный код из электронной почты")
+                                }, modifier = Modifier.fillMaxWidth()) { Text("Подключить Telegram") }
+                            } else {
+                                val connected = telegramManager.isAuthorized() || telegramAuthStep == "ready"
+                                Button(
+                                    onClick = {
+                                        telegramManager.close()
+                                        telegramInput = ""
+                                        showTelegramAuthInput = false
+                                        telegramPhone = ""
+                                        rememberMe = false
+                                        setRemembered(false)
+                                        clearCredentials()
+                                        telegramConnectionStarted = false
+                                        telegramAuthStep = "idle"
+                                        telegramStatus = "Подключите свой аккаунт Telegram."
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (connected) Blue else Color(0xFFB8BEC8),
+                                        contentColor = Color.White
+                                    )
+                                ) { Text("Отменить подключение") }
+                            }
+                            val authInputNeeded = telegramConnectionStarted && telegramAuthStep in setOf("code", "password", "email", "email_code")
                             if (authInputNeeded) {
                                 OutlinedTextField(
                                     value = telegramInput,
                                     onValueChange = { telegramInput = it },
-                                    label = { Text("Код / пароль / email при запросе") },
+                                    label = {
+                                        Text(when (telegramAuthStep) {
+                                            "password" -> "Облачный пароль Telegram"
+                                            "email" -> "Адрес электронной почты"
+                                            "email_code" -> "Код из электронной почты"
+                                            else -> "Код подтверждения Telegram"
+                                        })
+                                    },
                                     singleLine = true,
                                     visualTransformation = if (showTelegramAuthInput) VisualTransformation.None else PasswordVisualTransformation(),
                                     trailingIcon = {
@@ -1295,11 +1327,33 @@ private fun PeopleSyncScreen(
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                Button(onClick = {
-                                    telegramManager.submitAuthInput(telegramInput) { message -> mainHandler.post { telegramStatus = message } }
-                                    telegramInput = ""
-                                    showTelegramAuthInput = false
-                                }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
+                                Button(
+                                    onClick = {
+                                        telegramManager.submitAuthInput(telegramInput) { message ->
+                                            mainHandler.post {
+                                                telegramStatus = message
+                                                telegramAuthStep = telegramManager.currentAuthStep()
+                                            }
+                                        }
+                                        telegramInput = ""
+                                        showTelegramAuthInput = false
+                                    },
+                                    enabled = telegramInput.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (telegramInput.isNotBlank()) Blue else Color(0xFFB8BEC8),
+                                        disabledContainerColor = Color(0xFFB8BEC8),
+                                        contentColor = Color.White,
+                                        disabledContentColor = Color.White
+                                    )
+                                ) {
+                                    Text(if (telegramAuthStep == "password") "Ввести облачный ключ" else "Продолжить авторизацию")
+                                }
+                                Text(
+                                    "Коды подтверждения и облачный ключ вводятся только в People Sync и никому не передаются.",
+                                    color = uiMuted,
+                                    fontSize = 10.sp
+                                )
                             }
                             Text(telegramStatus, color = uiMuted, fontSize = 11.sp)
                         }
