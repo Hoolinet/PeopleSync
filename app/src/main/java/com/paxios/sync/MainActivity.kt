@@ -48,6 +48,7 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -729,6 +730,7 @@ private fun PeopleSyncScreen(
     var rememberMe by remember { mutableStateOf(isRemembered()) }
     var editingCredentials by remember { mutableStateOf(false) }
     var telegramInput by remember { mutableStateOf("") }
+    var showTelegramAuthInput by remember { mutableStateOf(false) }
     var telegramStatus by remember { mutableStateOf("Введите номер телефона и подключите Telegram.") }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var hasReadContactsPermission by remember {
@@ -1276,10 +1278,23 @@ private fun PeopleSyncScreen(
                                 telegramStatus.contains("адрес электронной") ||
                                 telegramStatus.contains("Введите значение")
                             if (authInputNeeded) {
-                                OutlinedTextField(value = telegramInput, onValueChange = { telegramInput = it }, label = { Text("Код / пароль / email при запросе") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(
+                                    value = telegramInput,
+                                    onValueChange = { telegramInput = it },
+                                    label = { Text("Код / пароль / email при запросе") },
+                                    singleLine = true,
+                                    visualTransformation = if (showTelegramAuthInput) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        TextButton(onClick = { showTelegramAuthInput = !showTelegramAuthInput }) {
+                                            Text(if (showTelegramAuthInput) "Скрыть" else "Показать")
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 Button(onClick = {
                                     telegramManager.submitAuthInput(telegramInput) { message -> mainHandler.post { telegramStatus = message } }
                                     telegramInput = ""
+                                    showTelegramAuthInput = false
                                 }, modifier = Modifier.fillMaxWidth()) { Text("Продолжить авторизацию") }
                             }
                             Text(telegramStatus, color = uiMuted, fontSize = 11.sp)
