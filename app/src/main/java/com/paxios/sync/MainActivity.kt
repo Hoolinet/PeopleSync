@@ -303,8 +303,9 @@ class MainActivity : ComponentActivity() {
                 val dateMatch = eventDate != null &&
                     eventDate.monthValue == birthday.date.monthValue &&
                     eventDate.dayOfMonth == birthday.date.dayOfMonth
-                (ownMarker || titleMatch) && dateMatch &&
-                    (event.hasAlarm || reminderEventIds.contains(event.id))
+                val isYearly = event.rule.split(";").any { it.equals("FREQ=YEARLY", ignoreCase = true) }
+                val hasAlert = event.hasAlarm || reminderEventIds.contains(event.id)
+                (ownMarker || titleMatch) && dateMatch && isYearly && hasAlert
             }
             birthdayIdentity(birthday) to hasReminder
         }
@@ -423,38 +424,49 @@ class MainActivity : ComponentActivity() {
         return runCatching {
             val nameKey = normalize(birthday.name)
             val nameTokens = birthday.name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-            // First reuse a matching event already in the user's calendar, including events created manually in Samsung Calendar.
-            data class ExistingEvent(val id: Long, val title: String, val description: String, val start: Long, val rule: String, val hasAlarm: Boolean)
-            var existing: ExistingEvent? = null
+            // Reuse only an annual birthday event. A one-time calendar entry must
+            // not be mistaken for a recurring birthday reminder or modified silently.
+            data class ExistingEvent(val id: Long, val rule: String, val hasAlarm: Boolean)
+            var annualEvent: ExistingEvent? = null
             contentResolver.query(CalendarContract.Events.CONTENT_URI,
                 arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DESCRIPTION,
                     CalendarContract.Events.DTSTART, CalendarContract.Events.RRULE, CalendarContract.Events.HAS_ALARM),
                 "${CalendarContract.Events.DELETED}=0", null, null)?.use { cursor ->
-                while (cursor.moveToNext() && existing == null) {
+                while (cursor.moveToNext() && annualEvent == null) {
                     val titleRaw = cursor.getString(1).orEmpty()
                     val title = normalize(titleRaw)
                     val description = cursor.getString(2).orEmpty()
                     val eventStart = cursor.getLong(3)
                     val rule = cursor.getString(4).orEmpty()
                     val eventDate = runCatching { java.time.Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
-                    val titleTokens = titleRaw.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-                    val shared = nameTokens.intersect(titleTokens).size
+                    val titleTokens = titleRaw.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+                    val shared = nameTokens.intersect(titleTokens.toSet()).size
                     val samePerson = description.startsWith("PeopleSync:$nameKey:") ||
                         title == nameKey || title == normalize("День рождения: ${birthday.name}") ||
                         (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) && shared.toDouble() / nameTokens.size >= 0.6)
                     val sameDate = eventDate != null &&
                         eventDate.monthValue == birthday.date.monthValue &&
                         eventDate.dayOfMonth == birthday.date.dayOfMonth
-                    if (samePerson && sameDate) existing = ExistingEvent(cursor.getLong(0), titleRaw, description, eventStart, rule, cursor.getInt(5) == 1)
+                    val isYearly = rule.split(";").any { it.equals("FREQ=YEARLY", ignoreCase = true) }
+                    if (samePerson && sameDate && isYearly) {
+                        annualEvent = ExistingEvent(cursor.getLong(0), rule, cursor.getInt(5) == 1)
+                    }
                 }
             }
-            if (existing != null) {
-                val found = existing!!
+            if (annualEvent != null) {
+                val found = annualEvent!!
                 val hasReminderRow = contentResolver.query(CalendarContract.Reminders.CONTENT_URI,
-                    arrayOf(CalendarContract.Reminders._ID),
-                    "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(found.id.toString()), null)?.use { it.moveToFirst() } ?: false
+                    arrayOf(CalendarContract.Reminders._ID, CalendarContract.Reminders.METHOD),
+                    "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(found.id.toString()), null)?.use { cursor ->
+                    var hasAlert = false
+                    while (cursor.moveToNext()) {
+                        val method = cursor.getInt(1)
+                        if (method == CalendarContract.Reminders.METHOD_ALERT || method == CalendarContract.Reminders.METHOD_DEFAULT) hasAlert = true
+                    }
+                    hasAlert
+                } ?: false
                 if (found.hasAlarm || hasReminderRow) return@runCatching true
-                // Keep the user's existing event intact; only add an alert if it has none.
+                // The annual event exists; add an alert without changing its recurrence.
                 val reminderUri = contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
                     put(CalendarContract.Reminders.EVENT_ID, found.id)
                     put(CalendarContract.Reminders.MINUTES, 0)
@@ -462,6 +474,8 @@ class MainActivity : ComponentActivity() {
                 })
                 return@runCatching reminderUri != null
             }
+            // No annual reminder exists. Preserve any one-time event and create a
+            // separate yearly People Sync reminder instead of changing the user's event.
             val calendars = contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID),
                 "${CalendarContract.Calendars.VISIBLE}=1 AND ${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=?",
                 arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()), null) ?: return@runCatching false
