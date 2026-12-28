@@ -1276,7 +1276,11 @@ private fun PeopleSyncScreen(
                             val authInputNeeded = telegramStatus.contains("Введите код") ||
                                 telegramStatus.contains("Введите пароль") ||
                                 telegramStatus.contains("адрес электронной") ||
-                                telegramStatus.contains("Введите значение")
+                                telegramStatus.contains("Введите значение") ||
+                                telegramStatus.contains("Неверный код подтверждения") ||
+                                telegramStatus.contains("Срок действия кода") ||
+                                telegramStatus.contains("Не удалось подтвердить код") ||
+                                telegramStatus.contains("Неверный код из электронной почты")
                             if (authInputNeeded) {
                                 OutlinedTextField(
                                     value = telegramInput,
