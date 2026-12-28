@@ -665,8 +665,8 @@ private fun PeopleSyncScreen(
             "splash" -> {
                 logoAlpha.snapTo(0.35f)
                 ballY.snapTo(-0.30f)
-                logoAlpha.animateTo(1f, animationSpec = tween(durationMillis = 1900, easing = FastOutSlowInEasing))
-                kotlinx.coroutines.delay(220)
+                logoAlpha.animateTo(1f, animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing))
+                kotlinx.coroutines.delay(90)
                 ballY.animateTo(
                     0.252f,
                     animationSpec = keyframes {
@@ -699,9 +699,18 @@ private fun PeopleSyncScreen(
                 modifier = Modifier.fillMaxSize().padding(28.dp),
                 contentAlignment = androidx.compose.ui.Alignment.Center
             ) {
-                Crossfade(
+                AnimatedContent(
                     targetState = introStage,
-                    animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                    transitionSpec = {
+                        (slideInHorizontally(
+                            initialOffsetX = { fullWidth -> fullWidth },
+                            animationSpec = tween(650, easing = FastOutSlowInEasing)
+                        ) + fadeIn(animationSpec = tween(500))) togetherWith
+                            (slideOutHorizontally(
+                                targetOffsetX = { fullWidth -> -fullWidth / 3 },
+                                animationSpec = tween(650, easing = FastOutSlowInEasing)
+                            ) + fadeOut(animationSpec = tween(400)))
+                    },
                     label = "intro-screen-transition"
                 ) { stage ->
                 when (stage) {
@@ -733,7 +742,7 @@ private fun PeopleSyncScreen(
                     }
                     "name" -> {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().offset(y = (-52).dp),
                             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
