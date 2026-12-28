@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 99
-        versionName = "1.34"
+        versionName = "1.34" // Branded welcome intro
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
