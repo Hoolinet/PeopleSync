@@ -51,6 +51,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
@@ -955,7 +957,7 @@ private fun PeopleSyncScreen(
                         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
                             .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .then(Modifier),
+                            .border(1.dp, uiDivider, RoundedCornerShape(14.dp)),
                         contentAlignment = androidx.compose.ui.Alignment.Center
                     ) {
                         // Footer geometry follows the approved reference: left label at 11%,
