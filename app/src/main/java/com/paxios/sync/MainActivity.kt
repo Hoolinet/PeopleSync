@@ -1732,7 +1732,16 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                             val isToday = next == LocalDate.now()
                             val cardColor = if (isToday) { if (darkTheme) Color(0xFF203D36) else Color(0xFFE7F5E9) } else { if (darkTheme) Color(0xFF1B2A40) else Color(0xFFF7F9FC) }
                             val textColor = if (isToday && !darkTheme) Color(0xFF23643A) else uiNavy
-                            Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), colors = CardDefaults.cardColors(containerColor = cardColor)) {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (!darkTheme && !isToday) Color(0xFFF9FBFF) else cardColor
+                                ),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (isToday) 1.6.dp else 1.dp,
+                                    if (isToday) Color(0xFF2E9D50) else if (!darkTheme) Color(0xFFD8E5F8) else Color(0xFF34445D)
+                                )
+                            ) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                                         Text(person.name, color = textColor, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -2094,13 +2103,20 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                             "ⓘ" to ("О приложении" to "about")
                         ).forEach { (symbol, entry) ->
                             val (label, page) = entry
+                            val isCurrentPage = activePage == page
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 5.dp)
-                                    .clickable { activePage = page; menuExpanded = false },
+                                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                        activePage = page
+                                        menuExpanded = false
+                                    },
                                 shape = RoundedCornerShape(16.dp),
-                                color = uiCard,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue.copy(alpha = 0.42f)),
-                                shadowElevation = 2.dp
+                                color = if (isCurrentPage) uiBlue.copy(alpha = if (darkTheme) 0.28f else 0.12f) else uiCard,
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (isCurrentPage) 1.6.dp else 1.dp,
+                                    if (isCurrentPage) uiBlue else uiBlue.copy(alpha = 0.42f)
+                                ),
+                                shadowElevation = if (isCurrentPage) 0.dp else 2.dp
                             ) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                                     Text(symbol, color = uiBlue, fontSize = 20.sp, fontWeight = FontWeight.Bold)
