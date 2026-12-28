@@ -1491,6 +1491,14 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                 }
                 greetingPerson?.let { person ->
                     val digits = person.phone.filter { it.isDigit() }
+                    val internationalNumber = when {
+                        digits.isBlank() -> ""
+                        person.phone.trim().startsWith("+") -> "+$digits"
+                        digits.startsWith("00") -> "+${digits.drop(2)}"
+                        Locale.getDefault().country.equals("RU", ignoreCase = true) && digits.length == 11 && digits.startsWith("8") -> "+7${digits.drop(1)}"
+                        Locale.getDefault().country.equals("RU", ignoreCase = true) && digits.length == 10 -> "+7$digits"
+                        else -> "+$digits"
+                    }
                     AlertDialog(
                         onDismissRequest = { greetingPerson = null },
                         title = { Text("Поздравить " + person.name + "?") },
@@ -1514,6 +1522,17 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         },
                         confirmButton = {
                             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                OutlinedButton(onClick = {
+                                    if (internationalNumber.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
+                                    else try {
+                                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(internationalNumber))))
+                                        greetingPerson = null
+                                    } catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение для звонка.", Toast.LENGTH_LONG).show() }
+                                }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)) {
+                                    Text("Позвонить", fontWeight = FontWeight.SemiBold)
+                                }
                                 OutlinedButton(onClick = {
                                     greetingPerson = null
                                     if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
@@ -1551,7 +1570,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                 OutlinedButton(onClick = {
                                     greetingPerson = null
                                     if (digits.isBlank()) Toast.makeText(context, "У этого контакта нет номера телефона.", Toast.LENGTH_LONG).show()
-                                    else try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + digits))) }
+                                    else try { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(internationalNumber)))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть приложение SMS.", Toast.LENGTH_LONG).show() }
                                 }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
                                     border = androidx.compose.foundation.BorderStroke(1.dp, uiBlue),
