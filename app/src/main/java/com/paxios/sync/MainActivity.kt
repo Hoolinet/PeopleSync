@@ -1269,13 +1269,28 @@ private fun PeopleSyncScreen(
                             Text("Подключите свой аккаунт Telegram. Ключи приложения уже настроены в People Sync.", color = uiMuted, fontSize = 12.sp)
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(value = telegramPhone, onValueChange = { telegramPhone = normalizeRussianPhoneInput(it) }, label = { Text("Код оператора и номер") }, placeholder = { Text("+7 900 123-45-67") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Checkbox(checked = rememberMe, onCheckedChange = { value ->
-                                    rememberMe = value
-                                    setRemembered(value)
-                                    if (!value) clearCredentials()
-                                })
-                                Text("Запомнить меня на этом устройстве", color = uiNavy, fontSize = 12.sp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val value = !rememberMe
+                                        rememberMe = value
+                                        setRemembered(value)
+                                        if (!value) clearCredentials()
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = rememberMe,
+                                    onCheckedChange = null
+                                )
+                                Text(
+                                    "Запомнить меня на этом устройстве",
+                                    color = uiNavy,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                             if (!telegramConnectionStarted) {
                                 Button(onClick = {
