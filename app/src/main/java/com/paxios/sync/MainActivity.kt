@@ -1325,6 +1325,12 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                     val birthdayListState = rememberLazyListState()
                     val refreshScope = rememberCoroutineScope()
                     val pullDistance = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                    val pullIndicatorHeight by animateDpAsState(
+                        targetValue = if (birthdayRefreshing) 54.dp else
+                            (pullDistance.floatValue / context.resources.displayMetrics.density).coerceIn(0f, 54f).dp,
+                        animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+                        label = "birthdayPullIndicatorHeight"
+                    )
                     val birthdayPullConnection = remember(activePage, birthdayRefreshing) {
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -1371,6 +1377,20 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         modifier = Modifier.fillMaxSize().nestedScroll(birthdayPullConnection),
                         contentPadding = PaddingValues(bottom = 16.dp)
                     ) {
+                        item(key = "birthday_pull_indicator") {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().height(pullIndicatorHeight),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                if (pullDistance.floatValue > 0f || birthdayRefreshing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(25.dp),
+                                        color = uiBlue,
+                                        strokeWidth = 2.5.dp
+                                    )
+                                }
+                            }
+                        }
                         if (birthdayRefreshNotice != null) {
                             item(key = "birthday_refresh_notice") {
                                 Surface(
