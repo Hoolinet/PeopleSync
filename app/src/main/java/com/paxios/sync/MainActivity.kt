@@ -951,21 +951,27 @@ private fun PeopleSyncScreen(
             Surface(color = uiCard, tonalElevation = 6.dp, shadowElevation = 8.dp) {
                 Column {
                     HorizontalDivider(color = uiDivider)
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                    Box(
+                        Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 18.dp),
+                        contentAlignment = androidx.compose.ui.Alignment.Center
                     ) {
-                        Text("Author", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFF9AA2AD), fontSize = 11.sp, fontWeight = FontWeight.Medium)
-                        Text("  |  ", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFFC6CBD3), fontSize = 11.sp)
+                        // Логотип центрируется относительно всего экрана, независимо от ширины подписей.
                         HooliAuthorLogo(
-                            Modifier.width(82.dp).height(38.dp).clickable {
+                            Modifier.width(82.dp).height(38.dp).align(androidx.compose.ui.Alignment.Center).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                             }
                         )
+                        Row(
+                            Modifier.align(androidx.compose.ui.Alignment.CenterStart),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text("Разработчик", color = Color(0xFF9AA2AD), fontSize = 10.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text("  |  ", color = Color(0xFFC6CBD3), fontSize = 10.sp)
+                        }
                         Text(
                             "Все права защищены © 2026–2027",
-                            modifier = Modifier.weight(1f).offset(y = 1.5.dp),
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).offset(y = 1.5.dp),
                             color = Color(0xFF9299A3),
                             fontSize = 7.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.End,
