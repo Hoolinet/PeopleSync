@@ -680,6 +680,13 @@ private fun PeopleSyncScreen(
                     }
                 )
                 kotlinx.coroutines.delay(500)
+                // Play the lightly accelerated incoming-message sound during the splash transition.
+                runCatching {
+                    android.media.MediaPlayer.create(context, R.raw.transition_sms)?.apply {
+                        setOnCompletionListener { player -> player.release() }
+                        start()
+                    }
+                }
                 introStage = "name"
             }
             "greeting" -> {
@@ -714,7 +721,7 @@ private fun PeopleSyncScreen(
                     "splash" -> {
                         Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
                             Box(
-                                modifier = Modifier.fillMaxWidth().aspectRatio(876f / 408f),
+                                modifier = Modifier.fillMaxWidth(0.58f).aspectRatio(876f / 408f),
                                 contentAlignment = androidx.compose.ui.Alignment.TopStart
                             ) {
                                 Image(
