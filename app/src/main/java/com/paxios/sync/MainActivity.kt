@@ -569,6 +569,7 @@ private fun PeopleSyncScreen(
     var calendarChanges by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     val calendarPendingPrefs = remember { context.getSharedPreferences("people_sync_calendar_pending", android.content.Context.MODE_PRIVATE) }
     val birthdaySnapshotPrefs = remember { context.getSharedPreferences("people_sync_birthday_snapshot", android.content.Context.MODE_PRIVATE) }
+    val calendarChangeDismissedPrefs = remember { context.getSharedPreferences("people_sync_calendar_change_dismissed", android.content.Context.MODE_PRIVATE) }
 
     var pendingCalendarChanges by remember {
         mutableStateOf(run {
@@ -636,9 +637,10 @@ private fun PeopleSyncScreen(
             val changed = refreshed.filter { item ->
                 val key = birthdayIdentity(item)
                 val oldDate = oldDates[key]
-                oldDate != null && runCatching { LocalDate.parse(oldDate) }.getOrNull()?.let { old ->
+                val isChanged = oldDate != null && runCatching { LocalDate.parse(oldDate) }.getOrNull()?.let { old ->
                     old.monthValue != item.date.monthValue || old.dayOfMonth != item.date.dayOfMonth
                 } == true
+                isChanged && !calendarChangeDismissedPrefs.getBoolean("$key|${item.date}", false)
             }
             if (changed.isNotEmpty()) {
                 calendarChanges = changed
@@ -1442,8 +1444,16 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                     }
                 }
                 if (showCalendarChanges) {
+                    val dismissCalendarChanges = {
+                        calendarChanges.forEach { item ->
+                            calendarChangeDismissedPrefs.edit()
+                                .putBoolean("${birthdayIdentity(item)}|${item.date}", true)
+                                .apply()
+                        }
+                        showCalendarChanges = false
+                    }
                     AlertDialog(
-                        onDismissRequest = { showCalendarChanges = false },
+                        onDismissRequest = dismissCalendarChanges,
                         title = { Text("Обновились дни рождения") },
                         text = {
                             Column {
@@ -1466,7 +1476,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                 }
                             }) { Text("Обновить календарь") }
                         },
-                        dismissButton = { TextButton(onClick = { showCalendarChanges = false }) { Text("Не сейчас") } }
+                        dismissButton = { TextButton(onClick = dismissCalendarChanges) { Text("Позже самостоятельно") } }
                     )
                 }
                 greetingPerson?.let { person ->
