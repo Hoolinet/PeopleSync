@@ -1284,8 +1284,16 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                     Card(colors = CardDefaults.cardColors(containerColor = uiCard)) {
                         Column(Modifier.fillMaxWidth().padding(18.dp)) {
                             Text("Инструкция пользователя", color = uiNavy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text("Настройте приложение один раз, затем обновляйте даты в несколько нажатий.", color = uiMuted, fontSize = 13.sp)
+                            Text("Как People Sync помогает не забывать о днях рождения", color = uiMuted, fontSize = 13.sp)
+                            Spacer(Modifier.height(12.dp))
+                            Text("Для чего нужно приложение", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("People Sync помогает собрать дни рождения ваших контактов в одном месте. Приложение сравнивает номера телефонов из адресной книги с контактами Telegram и, если дата рождения доступна, предлагает перенести её в соответствующий контакт телефона. На основе дат из телефонной книги формируется список ближайших дней рождения. При желании можно добавить ежегодные напоминания в календарь, чтобы вовремя поздравлять близких, друзей и коллег.", color = uiMuted, fontSize = 13.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Важно: People Sync не восстанавливает скрытые Telegram данные и не отправляет поздравления автоматически. Вы сами решаете, какие даты переносить и как связываться с людьми.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(16.dp))
+                            Text("Как начать работу", color = uiNavy, fontWeight = FontWeight.SemiBold)
+                            Text("Настройте приложение один раз, затем обновляйте даты в несколько нажатий.", color = uiMuted, fontSize = 13.sp)
+                            Spacer(Modifier.height(12.dp))
                             Text("Шаг 1. Подключите Telegram", color = uiNavy, fontWeight = FontWeight.SemiBold)
                             Text("Откройте раздел «Синхронизация». Введите номер телефона с кодом страны (например, +7…), нажмите «Подключить Telegram». Введите код, который пришлёт Telegram. Если включена двухэтапная проверка, дополнительно введите свой пароль. При желании включите «Запомнить меня на этом устройстве», чтобы не вводить данные при каждом запуске.", color = uiMuted, fontSize = 13.sp)
                             Spacer(Modifier.height(10.dp))
