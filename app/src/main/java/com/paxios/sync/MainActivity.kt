@@ -980,7 +980,7 @@ private fun PeopleSyncScreen(
                         HooliAuthorLogo(
                             Modifier.width(footerWidth * 0.16f).height(36.dp)
                                 .align(androidx.compose.ui.Alignment.CenterStart)
-                                .offset(x = footerWidth * 0.37f, y = (-1).dp)
+                                .offset(x = footerWidth * 0.37f, y = 3.dp)
                                 .clickable {
                                     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                     catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
