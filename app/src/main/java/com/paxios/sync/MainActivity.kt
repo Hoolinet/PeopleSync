@@ -21,6 +21,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
@@ -47,6 +48,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -915,7 +918,7 @@ private fun PeopleSyncScreen(
                         Text("Author", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFF9AA2AD), fontSize = 11.sp, fontWeight = FontWeight.Medium)
                         Text("  |  ", modifier = Modifier.offset(y = 1.5.dp), color = Color(0xFFC6CBD3), fontSize = 11.sp)
                         HooliAuthorLogo(
-                            Modifier.width(100.dp).height(34.dp).clickable {
+                            Modifier.width(100.dp).height(46.dp).clickable {
                                 try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Vlav90"))) }
                                 catch (_: Exception) { Toast.makeText(context, "Не удалось открыть Telegram.", Toast.LENGTH_SHORT).show() }
                             }
@@ -1638,37 +1641,12 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
 
 @Composable
 private fun HooliAuthorLogo(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val canvas = drawContext.canvas.nativeCanvas
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.BLACK
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-            textSize = size.height * 0.72f
-        }
-        val hBounds = android.graphics.Rect()
-        paint.getTextBounds("H", 0, 1, hBounds)
-        // Center the main capital H vertically; footer labels align to this same centerline.
-        val baseline = size.height / 2f - (hBounds.top + hBounds.bottom) / 2f
-        // Final approved Hooli lockup: keep the wordmark stable and place DEV parallel
-        // to the diagonal upper cut of the H, centered over that cut.
-        val logoStart = size.width * 0.14f
-        val wordSize = paint.textSize
-        val lBounds = android.graphics.Rect()
-        paint.getTextBounds("l", 0, 1, lBounds)
-        // Orange dot is centered strictly over lowercase l, never over the final i.
-        val lAdvance = paint.measureText("Hoo")
-        val dotCenterX = logoStart + lAdvance + (lBounds.left + lBounds.right) / 2f
-        val dotRadius = wordSize * 0.14f
-        val dotCenterY = baseline + lBounds.top - dotRadius - wordSize * 0.045f
-        canvas.drawText("Hoolı", logoStart, baseline, paint)
-        paint.textSize = size.height * 0.23f
-        canvas.save()
-        canvas.rotate(-38f, size.width * 0.085f, size.height * 0.30f)
-        canvas.drawText("DEV", size.width * 0.002f, size.height * 0.37f, paint)
-        canvas.restore()
-        paint.color = android.graphics.Color.rgb(245, 91, 0)
-        canvas.drawCircle(dotCenterX, dotCenterY, dotRadius, paint)
-    }
+    Image(
+        painter = painterResource(id = R.drawable.hooli_logo),
+        contentDescription = "HooliLab",
+        modifier = modifier,
+        contentScale = ContentScale.Fit
+    )
 }
 
 @Composable
