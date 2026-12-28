@@ -506,7 +506,9 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(false)
     }
 
-    private fun cancelCalendarBirthdayReminder(birthday: Birthday): Boolean {
+}
+
+private fun cancelCalendarBirthdayReminder(contentResolver: android.content.ContentResolver, birthday: Birthday): Boolean {
         return runCatching {
             val nameKey = normalize(birthday.name)
             val nameTokens = birthday.name.lowercase(Locale.ROOT)
@@ -564,7 +566,7 @@ class MainActivity : ComponentActivity() {
             }
             changed
         }.getOrDefault(false)
-    }}
+    }
 
 /**
  * Reads common birthday representations from Android contacts and imported sources.
@@ -1767,7 +1769,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                             TextButton(onClick = {
                                 val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
                                 if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
-                                    val success = cancelCalendarBirthdayReminder(birthdayToCancel)
+                                    val success = cancelCalendarBirthdayReminder(context.contentResolver, birthdayToCancel)
                                     if (success) {
                                         calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
                                         Toast.makeText(context, "Напоминание отменено.", Toast.LENGTH_LONG).show()
