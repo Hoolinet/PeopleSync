@@ -659,6 +659,7 @@ private fun PeopleSyncScreen(
     var nameDraft by remember { mutableStateOf("") }
     val ballY = remember { Animatable(-0.30f) }
     val logoAlpha = remember { Animatable(0.35f) }
+    val secondOBlink = remember { Animatable(1f) }
 
     LaunchedEffect(introStage) {
         when (introStage) {
@@ -682,7 +683,11 @@ private fun PeopleSyncScreen(
                         0.252f at 2750
                     }
                 )
-                kotlinx.coroutines.delay(650)
+                kotlinx.coroutines.delay(180)
+                secondOBlink.snapTo(1f)
+                secondOBlink.animateTo(0.06f, animationSpec = tween(115, easing = FastOutSlowInEasing))
+                secondOBlink.animateTo(1f, animationSpec = tween(150, easing = FastOutSlowInEasing))
+                kotlinx.coroutines.delay(500)
                 introStage = "name"
             }
             "greeting" -> {
@@ -727,6 +732,15 @@ private fun PeopleSyncScreen(
                                     contentScale = ContentScale.Fit
                                 )
                                 Canvas(modifier = Modifier.fillMaxSize().graphicsLayer { alpha = logoAlpha.value }) {
+                                    // The second "o" briefly closes like an eye after the ball lands.
+                                    drawOval(
+                                        color = Color(0xFF081426),
+                                        topLeft = Offset(size.width * 0.615f, size.height * (0.665f - 0.105f * secondOBlink.value)),
+                                        size = androidx.compose.ui.geometry.Size(
+                                            size.width * 0.105f,
+                                            size.height * 0.210f * secondOBlink.value.coerceAtLeast(0.025f)
+                                        )
+                                    )
                                     val x = size.width * 0.889f
                                     val y = size.height * ballY.value.coerceIn(-0.32f, 0.252f)
                                     drawCircle(
