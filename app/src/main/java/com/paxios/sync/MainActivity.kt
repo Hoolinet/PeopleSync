@@ -1321,7 +1321,7 @@ private fun PeopleSyncScreen(
                                         telegramManager.close()
                                         telegramInput = ""
                                         showTelegramAuthInput = false
-                                        telegramPhone = ""
+                                        telegramPhone = "+7"
                                         rememberMe = false
                                         setRemembered(false)
                                         clearCredentials()
