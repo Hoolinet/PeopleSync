@@ -240,21 +240,30 @@ class MainActivity : ComponentActivity() {
         }
         return birthdays.associate { birthday ->
             val name = normalize(birthday.name)
-            val nameTokens = birthday.name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-            val match = events.firstOrNull { event ->
+            val nameTokens = birthday.name.lowercase(Locale.ROOT)
+                .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
+            // A contact can have several calendar entries (for example, an all-day
+            // birthday plus a timed reminder). Check ALL matching events; do not let
+            // an earlier no-alarm event hide a later event that already has an alert.
+            val hasReminder = events.any { event ->
                 val title = normalize(event.title)
                 val ownMarker = event.description.startsWith("PeopleSync:$name:")
-                val titleTokens = event.title.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
+                val titleTokens = event.title.lowercase(Locale.ROOT)
+                    .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
                 val shared = nameTokens.intersect(titleTokens).size
                 val titleMatch = title == name || title == normalize("День рождения: ${birthday.name}") ||
-                    (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) && shared.toDouble() / nameTokens.size >= 0.6)
-                val eventDate = runCatching { java.time.Instant.ofEpochMilli(event.start).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
+                    (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) &&
+                        shared.toDouble() / nameTokens.size >= 0.6)
+                val eventDate = runCatching {
+                    java.time.Instant.ofEpochMilli(event.start).atZone(ZoneId.systemDefault()).toLocalDate()
+                }.getOrNull()
                 val dateMatch = eventDate != null &&
                     eventDate.monthValue == birthday.date.monthValue &&
                     eventDate.dayOfMonth == birthday.date.dayOfMonth
-                (ownMarker || titleMatch) && dateMatch
+                (ownMarker || titleMatch) && dateMatch &&
+                    (event.hasAlarm || reminderEventIds.contains(event.id))
             }
-            birthdayIdentity(birthday) to (match != null && (match.hasAlarm || reminderEventIds.contains(match.id)))
+            birthdayIdentity(birthday) to hasReminder
         }
     }
 
