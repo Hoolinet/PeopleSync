@@ -1395,7 +1395,7 @@ private fun PeopleSyncScreen(
                                 )
                                 }
                             }
-                            Text(telegramStatus, color = if (telegramStatus.contains("неверн", true) || telegramStatus.contains("ошиб", true) || telegramStatus.contains("истёк", true) || telegramStatus.contains("не принял", true)) Color(0xFFD32F2F) else uiMuted, fontSize = 11.sp)
+                            Text(telegramStatus, color = if (telegramStatus.contains("неверн", true) || telegramStatus.contains("ошиб", true) || telegramStatus.contains("истёк", true) || telegramStatus.contains("не принял", true) || telegramStatus.contains("ограничил", true) || telegramStatus.contains("Too Many Requests", true)) Color(0xFFD32F2F) else uiMuted, fontSize = 11.sp)
                         }
                     }
                 }
