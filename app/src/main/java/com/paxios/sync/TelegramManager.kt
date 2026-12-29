@@ -328,6 +328,11 @@ class TelegramManager(private val context: Context) {
             .digest(phone.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
+    fun resetScanHistory() {
+        context.getSharedPreferences("people_sync_scan_state", Context.MODE_PRIVATE)
+            .edit().remove("checked_phone_hashes").apply()
+    }
+
     private fun loadCheckedPhoneKeys(): Set<String> =
         context.getSharedPreferences("people_sync_scan_state", Context.MODE_PRIVATE)
             .getStringSet("checked_phone_hashes", emptySet())
