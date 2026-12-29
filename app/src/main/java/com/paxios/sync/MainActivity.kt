@@ -2510,33 +2510,32 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 }
                                             }
                                         )
-                                        AnimatedVisibility(
-                                            visible = showScrollToTop,
-                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd),
-                                            enter = fadeIn(tween(180)) + expandHorizontally(
-                                                expandFrom = androidx.compose.ui.Alignment.End,
-                                                animationSpec = tween(280, easing = FastOutSlowInEasing)
-                                            ),
-                                            exit = fadeOut(tween(120)) + shrinkHorizontally(
-                                                shrinkTowards = androidx.compose.ui.Alignment.End,
-                                                animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                            )
+                                        val buttonWidth by animateDpAsState(
+                                            targetValue = if (showScrollToTop) 52.dp else 0.dp,
+                                            animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                            label = "scrollTopButtonWidth"
+                                        )
+                                        val buttonAlpha by animateFloatAsState(
+                                            targetValue = if (showScrollToTop) 1f else 0f,
+                                            animationSpec = tween(220),
+                                            label = "scrollTopButtonAlpha"
+                                        )
+                                        Surface(
+                                            modifier = Modifier.width(buttonWidth).height(52.dp)
+                                                .alpha(buttonAlpha)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .then(if (showScrollToTop) Modifier.clickable {
+                                                    refreshScope.launch {
+                                                        birthdayListState.animateScrollToItem(0)
+                                                    }
+                                                } else Modifier),
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = uiBlue,
+                                            border = BorderStroke(1.dp, if (darkTheme) Color(0xFF65A8FF) else uiBlue),
+                                            shadowElevation = if (showScrollToTop && darkTheme) 5.dp else 2.dp
                                         ) {
-                                            Surface(
-                                                modifier = Modifier.size(52.dp).clip(RoundedCornerShape(18.dp))
-                                                    .clickable {
-                                                        refreshScope.launch {
-                                                            birthdayListState.animateScrollToItem(0)
-                                                        }
-                                                    },
-                                                shape = RoundedCornerShape(18.dp),
-                                                color = uiBlue,
-                                                border = BorderStroke(1.dp, if (darkTheme) Color(0xFF65A8FF) else uiBlue),
-                                                shadowElevation = if (darkTheme) 5.dp else 2.dp
-                                            ) {
-                                                Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                                    Text("↑", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Medium)
-                                                }
+                                            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                                Text("↑", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Medium)
                                             }
                                         }
                                     }
