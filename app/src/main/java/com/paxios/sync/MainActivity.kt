@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -2720,28 +2721,46 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         val totalItems = birthdayListState.layoutInfo.totalItemsCount
                         val visibleItems = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
                         val scrollRange = (totalItems - visibleItems).coerceAtLeast(1)
-                        val scrollFraction = (
-                            birthdayListState.firstVisibleItemIndex.toFloat() /
-                                scrollRange.toFloat()
-                            ).coerceIn(0f, 1f)
-                        val thumbFraction = (visibleItems.toFloat() / totalItems.toFloat()).coerceIn(0.06f, 1f)
+                        val scrollFraction = (birthdayListState.firstVisibleItemIndex.toFloat() / scrollRange.toFloat()).coerceIn(0f, 1f)
+                        var scrollbarDragging by remember { mutableStateOf(false) }
+                        val thumbWidth by animateDpAsState(if (scrollbarDragging) 9.dp else 5.dp, tween(160, easing = FastOutSlowInEasing), label = "birthdayScrollbarThumbWidth")
+                        val thumbColor by animateColorAsState(if (scrollbarDragging) Color(0xFF8CC8FF) else uiBlue, tween(160), label = "birthdayScrollbarThumbColor")
                         Canvas(
                             modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxHeight().width(5.dp).padding(vertical = 8.dp)
+                                .fillMaxHeight().width(18.dp).padding(end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                .pointerInput(totalItems, visibleItems) {
+                                    detectDragGestures(
+                                        onDragStart = { offset ->
+                                            scrollbarDragging = true
+                                            val fraction = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                            val target = (fraction * scrollRange).toInt().coerceIn(0, scrollRange)
+                                            refreshScope.launch { birthdayListState.scrollToItem(target) }
+                                        },
+                                        onDragEnd = { scrollbarDragging = false },
+                                        onDragCancel = { scrollbarDragging = false },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            val fraction = (change.position.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                            val target = (fraction * scrollRange).toInt().coerceIn(0, scrollRange)
+                                            refreshScope.launch { birthdayListState.scrollToItem(target) }
+                                        }
+                                    )
+                                }
                         ) {
                             val trackHeight = size.height
-                            val thumbHeight = trackHeight * thumbFraction
+                            val thumbHeight = (trackHeight * visibleItems.toFloat() / totalItems.toFloat()).coerceIn(24.dp.toPx(), trackHeight)
+                            val thumbTop = (trackHeight - thumbHeight) * scrollFraction
                             drawRoundRect(
                                 color = if (darkTheme) Color(0xFF53657F) else Color(0xFFCAD5E4),
-                                topLeft = Offset.Zero,
-                                size = Size(size.width, trackHeight),
-                                cornerRadius = CornerRadius(size.width, size.width)
+                                topLeft = Offset(size.width / 2f - 2.dp.toPx(), 0f),
+                                size = Size(4.dp.toPx(), trackHeight),
+                                cornerRadius = CornerRadius(4.dp.toPx())
                             )
                             drawRoundRect(
-                                color = uiBlue,
-                                topLeft = Offset(0f, (trackHeight - thumbHeight) * scrollFraction),
-                                size = Size(size.width, thumbHeight.coerceAtLeast(18.dp.toPx())),
-                                cornerRadius = CornerRadius(size.width, size.width)
+                                color = thumbColor,
+                                topLeft = Offset(size.width / 2f - thumbWidth.toPx() / 2f, thumbTop),
+                                size = Size(thumbWidth.toPx(), thumbHeight),
+                                cornerRadius = CornerRadius(8.dp.toPx())
                             )
                         }
                     }
