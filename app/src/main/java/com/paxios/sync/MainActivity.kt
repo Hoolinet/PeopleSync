@@ -2737,6 +2737,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     )
                     val searchHeader = layoutInfo.visibleItemsInfo.firstOrNull { it.key == "birthday_search" }
                     val trackTopPx = ((searchHeader?.offset ?: 0) + (searchHeader?.size ?: 0)).coerceAtLeast(0)
+                    Box(Modifier.fillMaxSize()) {
                     Canvas(
                         modifier = Modifier.align(androidx.compose.ui.Alignment.TopEnd)
                             .offset(y = with(density) { trackTopPx.toDp() })
@@ -2754,9 +2755,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         dragTouchY = down.position.y
                                         var previousY = down.position.y
                                         try {
-                                            awaitPointerEventScope {
-                                                do {
-                                                    val event = awaitPointerEvent()
+                                            do {
+                                                    val event = awaitPointerEventScope { awaitPointerEvent() }
                                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                                     val currentY = change.position.y
                                                     val deltaY = currentY - previousY
@@ -2764,7 +2764,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                         val averageItemHeight = birthdayListState.layoutInfo.visibleItemsInfo
                                                             .map { it.size.toFloat() }.average().toFloat().coerceAtLeast(1f)
                                                         val factor = totalItems.toFloat() * averageItemHeight / trackHeight
-                                                        birthdayListState.scroll { scrollBy(deltaY * factor) }
+                                                        refreshScope.launch { birthdayListState.scrollBy(deltaY * factor) }
                                                         dragTouchY = currentY
                                                         previousY = currentY
                                                     }
@@ -2803,6 +2803,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             size = Size(thumbWidth.toPx(), thumbHeight),
                             cornerRadius = CornerRadius(9.dp.toPx())
                         )
+                    }
                     }
                 }
                 selectedReminderCancellation?.let { birthdayToCancel ->
