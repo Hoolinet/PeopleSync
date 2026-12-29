@@ -922,6 +922,7 @@ private fun PeopleSyncScreen(
     var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var scanPaused by remember { mutableStateOf(false) }
+    var restartScanAfterPause by remember { mutableStateOf(false) }
     var scanProgress by remember { mutableIntStateOf(0) }
     var scanStartedAt by remember { mutableLongStateOf(0L) }
     var scanProgressText by remember { mutableStateOf("Ожидание запуска…") }
@@ -1074,6 +1075,16 @@ private fun PeopleSyncScreen(
             mainHandler.post {
                 scanning = false
                 scanPaused = true
+                if (restartScanAfterPause) {
+                    restartScanAfterPause = false
+                    telegramManager.resetScanHistory()
+                    pendingBirthdays = emptyList()
+                    telegramBirthdayDates = emptyMap()
+                    birthdaysImported = false
+                    report = "История проверки очищена. Запускаем полное сканирование заново…"
+                    performTelegramScan()
+                    return@post
+                }
                 scanProgressText = "Пауза: можно перенести найденные даты или продолжить."
                 pendingBirthdays = found
                 val currentPhoneDates = loadPhoneBirthdays().associateBy { birthdayIdentity(it) }
@@ -1667,10 +1678,25 @@ private fun PeopleSyncScreen(
                             Text(if (scanning) "Сканирование · $scanProgress%" else "Сканировать и синхронизировать")
                         }
                         if (scanning) {
-                            OutlinedButton(onClick = { telegramManager.pauseScan() }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Поставить сканирование на паузу")
+                            OutlinedButton(onClick = {
+                                restartScanAfterPause = true
+                                telegramManager.pauseScan()
+                                scanProgressText = "Останавливаем текущую проверку перед полным перезапуском…"
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Стоп и начать заново")
                             }
                         } else if (scanPaused) {
+                            OutlinedButton(onClick = {
+                                telegramManager.resetScanHistory()
+                                pendingBirthdays = emptyList()
+                                telegramBirthdayDates = emptyMap()
+                                birthdaysImported = false
+                                scanPaused = false
+                                report = "История проверки очищена. Запускаем полное сканирование заново…"
+                                performTelegramScan()
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Стоп и начать заново")
+                            }
                             Button(onClick = {
                                 scanning = true
                                 scanPaused = false
