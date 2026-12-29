@@ -1059,7 +1059,24 @@ private fun PeopleSyncScreen(
     }
     var status by remember { mutableStateOf("Подключите Telegram, затем запустите синхронизацию.") }
     var report by remember { mutableStateOf("") }
-    var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
+    val pendingTransferPrefs = remember { context.getSharedPreferences("people_sync_pending_transfer", android.content.Context.MODE_PRIVATE) }
+    val restoredPendingBirthdays = remember {
+        runCatching {
+            val array = JSONArray(pendingTransferPrefs.getString("items", "[]"))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val date = runCatching { LocalDate.parse(item.optString("date")) }.getOrNull() ?: return@mapNotNull null
+                val alternatives = runCatching {
+                    val dates = item.optJSONArray("alternatives") ?: JSONArray()
+                    (0 until dates.length()).mapNotNull { i -> runCatching { LocalDate.parse(dates.optString(i)) }.getOrNull() }
+                }.getOrDefault(emptyList())
+                Birthday(item.optString("name"), date, item.optString("phone"), alternatives,
+                    item.optBoolean("dateChosen", true), item.optBoolean("yearKnown", true))
+            }
+        }.getOrDefault(emptyList())
+    }
+    var pendingBirthdays by remember { mutableStateOf(restoredPendingBirthdays) }
+    var pendingTransferVisible by remember { mutableStateOf(pendingTransferPrefs.getBoolean("visible", restoredPendingBirthdays.isNotEmpty())) }
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var calendarReminderStatuses by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var telegramBirthdayDates by remember { mutableStateOf<Map<String, Birthday>>(emptyMap()) }
@@ -1107,6 +1124,19 @@ private fun PeopleSyncScreen(
     var importProgress by remember { mutableIntStateOf(0) }
     var importStartedAt by remember { mutableLongStateOf(0L) }
     var importResult by remember { mutableStateOf("") }
+    LaunchedEffect(pendingBirthdays, birthdaysImported) {
+        val array = JSONArray()
+        if (!birthdaysImported) pendingBirthdays.forEach { item ->
+            val alternatives = JSONArray().apply { item.alternativeDates.forEach { put(it.toString()) } }
+            array.put(JSONObject().put("name", item.name).put("date", item.date.toString())
+                .put("phone", item.phone).put("alternatives", alternatives)
+                .put("dateChosen", item.dateChosen).put("yearKnown", item.yearKnown))
+        }
+        pendingTransferPrefs.edit().putString("items", array.toString()).apply()
+    }
+    LaunchedEffect(pendingTransferVisible) {
+        pendingTransferPrefs.edit().putBoolean("visible", pendingTransferVisible).apply()
+    }
     var activePage by remember { mutableStateOf("sync") }
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
@@ -1283,6 +1313,7 @@ private fun PeopleSyncScreen(
         scanPaused = false
         scanStopped = false
         stopAfterPause = false
+        if (pendingBirthdays.isNotEmpty() && !birthdaysImported) pendingTransferVisible = true
         scanStartedAt = System.currentTimeMillis()
         scanProgress = 0
         scanProgressText = "Подготовка…"
@@ -1295,6 +1326,7 @@ private fun PeopleSyncScreen(
                     scanStopped = true
                     scanPaused = true
                     pendingBirthdays = found
+                    pendingTransferVisible = found.isNotEmpty()
                     updateTelegramBirthdayDifferences(found)
                     birthdaysImported = false
                     calendarOfferVisible = false
@@ -1311,6 +1343,7 @@ private fun PeopleSyncScreen(
                 }
                 status = message
                 pendingBirthdays = found
+                pendingTransferVisible = found.isNotEmpty()
                 updateTelegramBirthdayDifferences(found)
                 birthdaysImported = false
                 calendarOfferVisible = false
@@ -1461,7 +1494,6 @@ private fun PeopleSyncScreen(
                                 showScanChoiceDialog = false
                                 telegramManager.discardPausedScan()
                                 telegramManager.resetScanHistory()
-                                pendingBirthdays = emptyList()
                                 telegramBirthdayDates = emptyMap()
                                 birthdaysImported = false
                                 calendarOfferVisible = false
@@ -1875,6 +1907,7 @@ private fun PeopleSyncScreen(
                                         scanProgressText = "Ожидаем завершения текущих запросов Telegram…"
                                     }
                                     scanPaused && !scanStopped && telegramManager.canResumeScan() -> {
+                                        if (pendingBirthdays.isNotEmpty() && !birthdaysImported) pendingTransferVisible = true
                                         scanning = true
                                         scanPaused = false
                                         scanProgressText = "Продолжаем сканирование…"
@@ -1935,20 +1968,43 @@ private fun PeopleSyncScreen(
                         }
                         if (!scanStopped && status.isNotBlank()) Text(status, color = uiMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
                         if (!scanStopped && report.isNotBlank()) Text(report, color = uiNavy, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-                        if (!scanStopped && !scanning && pendingBirthdays.isNotEmpty() && !birthdaysImported && (scanPaused || scanProgress >= 100)) {
-                            Text("Найдено дат рождения: ${pendingBirthdays.size}", color = uiNavy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
-                            Button(enabled = !importing, onClick = {
-    importing = true; importProgress = 0; importStartedAt = System.currentTimeMillis(); importResult = ""
-    Thread {
-        val resultText = sync(pendingBirthdays, false) { value -> mainHandler.post { importProgress = value } }
-        mainHandler.post {
-            importing = false; importProgress = 100; birthdaysImported = true
-            calendarOfferVisible = !calendarBulkOfferResolved && pendingBirthdays.isNotEmpty()
-            refreshBirthdaysAndDetectChanges()
-            importResult = resultText; report = "Перенос завершён. " + resultText
-        }
-    }.start()
-}, modifier = Modifier.fillMaxWidth()) { Text(if (importing) "Добавление · " + importProgress + "%" else "Перенести даты") }
+                        if (pendingTransferVisible && pendingBirthdays.isNotEmpty() && !birthdaysImported) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (darkTheme) Color(0xFF172A43) else Color(0xFFF0F5FB),
+                                border = BorderStroke(1.dp, if (darkTheme) Color(0xFF36577F) else Color(0xFFD8E3F0))
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                    Text("Найденные даты ещё не перенесены", color = uiNavy, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Text("Найдено дат рождения: ${pendingBirthdays.size}", color = uiMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    Button(
+                                        enabled = !importing,
+                                        onClick = {
+                                            importing = true; importProgress = 0; importStartedAt = System.currentTimeMillis(); importResult = ""
+                                            Thread {
+                                                val resultText = sync(pendingBirthdays, false) { value -> mainHandler.post { importProgress = value } }
+                                                mainHandler.post {
+                                                    importing = false; importProgress = 100; birthdaysImported = true
+                                                    pendingTransferVisible = false
+                                                    calendarOfferVisible = !calendarBulkOfferResolved && pendingBirthdays.isNotEmpty()
+                                                    refreshBirthdaysAndDetectChanges()
+                                                    importResult = resultText; report = "Перенос завершён. " + resultText
+                                                }
+                                            }.start()
+                                        },
+                                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp),
+                                        shape = RoundedCornerShape(50),
+                                        colors = ButtonDefaults.buttonColors(containerColor = uiBlue, contentColor = Color.White)
+                                    ) { Text(if (importing) "Перенос · $importProgress%" else "Перенести найденные даты", fontWeight = FontWeight.SemiBold) }
+                                    TextButton(
+                                        enabled = !importing,
+                                        onClick = { pendingTransferVisible = false },
+                                        modifier = Modifier.fillMaxWidth().height(40.dp)
+                                    ) { Text("Отмена", color = uiMuted, fontWeight = FontWeight.Medium) }
+                                }
+                            }
+                        }
 if (importing || birthdaysImported) {
     Text(if (importing) "Перенос дат рождения…" else "Перенос завершён", color = uiNavy, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     BlueSegmentedProgressBar(progress = importProgress, animated = importing, modifier = Modifier.padding(top = 10.dp))
