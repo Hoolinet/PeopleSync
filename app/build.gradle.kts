@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 123
-        versionName = "1.58" // Centered scan dialog, cancel option and pause feedback
+        versionCode = 124
+        versionName = "1.59" // Persist untransferred birthday results with dismissible transfer prompt
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
