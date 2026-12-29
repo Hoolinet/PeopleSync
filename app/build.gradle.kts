@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 133
-        versionName = "1.68" // Larger scrollbar drag halo
+        versionCode = 134
+        versionName = "1.69" // Scrollbar appears with collapsed search
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
