@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 118
-        versionName = "1.53" // Move startup phonebook and calendar work off main thread
+        versionCode = 119
+        versionName = "1.54" // Keep all contact and calendar refreshes off main thread
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
