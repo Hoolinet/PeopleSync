@@ -2476,25 +2476,61 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                         stickyHeader(key = "birthday_search") {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                color = uiBackground
-                            ) {
+                            val showScrollToTop by remember {
+                                derivedStateOf {
+                                    birthdayListState.firstVisibleItemIndex > 0 ||
+                                        birthdayListState.firstVisibleItemScrollOffset > 0
+                                }
+                            }
+                            Surface(modifier = Modifier.fillMaxWidth(), color = uiBackground) {
                                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-                                    OutlinedTextField(
-                                        value = birthdaySearch,
-                                        onValueChange = { birthdaySearch = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(28.dp),
-                                        placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
-                                        leadingIcon = { Text("⌕", color = uiBlue, fontSize = 24.sp) },
-                                        trailingIcon = {
-                                            if (birthdaySearch.isNotBlank()) {
-                                                TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
+                                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                        val buttonSpace = if (showScrollToTop) 54.dp else 0.dp
+                                        val searchWidth by animateDpAsState(
+                                            targetValue = maxWidth - buttonSpace,
+                                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                            label = "birthdaySearchWidth"
+                                        )
+                                        OutlinedTextField(
+                                            value = birthdaySearch,
+                                            onValueChange = { birthdaySearch = it },
+                                            modifier = Modifier.width(searchWidth).align(androidx.compose.ui.Alignment.CenterStart),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(28.dp),
+                                            placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
+                                            leadingIcon = { Text("⌕", color = uiBlue, fontSize = 24.sp) },
+                                            trailingIcon = {
+                                                if (birthdaySearch.isNotBlank()) {
+                                                    TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
+                                                }
+                                            }
+                                        )
+                                        val buttonWidth by animateDpAsState(
+                                            if (showScrollToTop) 42.dp else 0.dp,
+                                            tween(240, easing = FastOutSlowInEasing),
+                                            label = "birthdayTopButtonWidth"
+                                        )
+                                        val buttonAlpha by animateFloatAsState(
+                                            if (showScrollToTop) 1f else 0f,
+                                            tween(180),
+                                            label = "birthdayTopButtonAlpha"
+                                        )
+                                        Surface(
+                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                                                .padding(start = 8.dp).width(buttonWidth).height(42.dp).alpha(buttonAlpha)
+                                                .then(if (showScrollToTop) Modifier.clickable {
+                                                    refreshScope.launch { birthdayListState.animateScrollToItem(0) }
+                                                } else Modifier),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (darkTheme) Color(0xFF1A2B43) else Color(0xFFEAF2FF),
+                                            border = BorderStroke(1.dp, uiBlue),
+                                            shadowElevation = 1.dp
+                                        ) {
+                                            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                                Text("↑", color = uiBlue, fontSize = 23.sp, fontWeight = FontWeight.Normal)
                                             }
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
