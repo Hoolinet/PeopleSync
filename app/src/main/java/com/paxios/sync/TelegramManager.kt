@@ -314,13 +314,20 @@ class TelegramManager(private val context: Context) {
                     lateinit var scheduleMore: () -> Unit
                     fun completeOne() {
                         var shouldFinish = false
+                        var pendingCount = 0
                         synchronized(lock) {
                             inFlight = (inFlight - 1).coerceAtLeast(0)
+                            pendingCount = inFlight
                             completed++
                             shouldFinish = (rateLimited && inFlight == 0) || (!rateLimited && completed >= ids.size)
                         }
                         val percent = (8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98)
-                        onProgress(percent, "Проверено $completed из ${ids.size} контактов Telegram…")
+                        val progressMessage = if (pauseRequested.get()) {
+                            "Завершаем текущие запросы Telegram: осталось $pendingCount…"
+                        } else {
+                            "Проверено $completed из ${ids.size} контактов Telegram…"
+                        }
+                        onProgress(percent, progressMessage)
                         if (shouldFinish) finishScan() else if (!reportPausedIfReady()) scheduleMore()
                     }
                     fun markRateLimit(error: TdApi.Error) {
