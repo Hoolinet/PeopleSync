@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 120
-        versionName = "1.55" // Restore pause, resume, full rescan, and birthday-year updates
+        versionCode = 121
+        versionName = "1.56" // Detect and display Telegram year-only birthday updates
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
