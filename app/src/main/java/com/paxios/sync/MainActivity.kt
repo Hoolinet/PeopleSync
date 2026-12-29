@@ -2756,7 +2756,9 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 scrollbarTouchY = change.position.y
                                                 // Use incremental, damped scrolling instead of jumping to an item index.
                                                 // This keeps the list movement proportional and much smoother under the finger.
-                                                birthdayListState.scrollBy(dragAmount.y * 0.78f)
+                                                refreshScope.launch {
+                                                    birthdayListState.scrollBy(dragAmount.y * 0.78f)
+                                                }
                                             }
                                         )
                                     } else Modifier)
