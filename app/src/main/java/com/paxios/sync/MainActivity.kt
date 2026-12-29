@@ -82,7 +82,7 @@ private val Blue = Color(0xFF2457A6)
 private val Pale = Color(0xFFF4F7FC)
 private val Muted = Color(0xFF66748A)
 
-data class Birthday(val name: String, val date: LocalDate, val phone: String = "", val alternativeDates: List<LocalDate> = emptyList(), val dateChosen: Boolean = true)
+data class Birthday(val name: String, val date: LocalDate, val phone: String = "", val alternativeDates: List<LocalDate> = emptyList(), val dateChosen: Boolean = true, val yearKnown: Boolean = true)
 
 private fun birthdayIdentity(item: Birthday): String = if (item.phone.isNotBlank()) item.phone.filter { it.isDigit() } else normalize(item.name)
 
@@ -119,7 +119,8 @@ class MainActivity : ComponentActivity() {
             val isPrimary: Boolean,
             val name: String,
             val phone: String,
-            val date: LocalDate
+            val date: LocalDate,
+            val yearKnown: Boolean
         )
 
         // Read every birthday event row from every synced account. Some OEM providers
@@ -214,7 +215,7 @@ class MainActivity : ComponentActivity() {
             val date = parseBirthdayDate(row.rawValue) ?: return@mapNotNull null
             val name = names[row.contactId].orEmpty().ifBlank { "Контакт" }
             Candidate(row.contactId, row.rawId, rawVersions[row.rawId] ?: 0L, row.dataVersion,
-                row.isSuperPrimary, row.isPrimary, name, phones[row.contactId].orEmpty(), date)
+                row.isSuperPrimary, row.isPrimary, name, phones[row.contactId].orEmpty(), date, !row.rawValue.trim().startsWith("--"))
         }
 
         // Merge linked active raw-contact rows only within the same aggregate contact.
@@ -254,7 +255,8 @@ class MainActivity : ComponentActivity() {
                 selectedDate,
                 preferred.phone,
                 dates,
-                dates.size <= 1 || (savedDate != null && dates.contains(savedDate))
+                dates.size <= 1 || (savedDate != null && dates.contains(savedDate)),
+                rows.all { it.yearKnown }
             )
         }.sortedBy { if (it.dateChosen) nextBirthdayDate(it.date) else LocalDate.MAX }
     }
@@ -2003,7 +2005,7 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                                     }
                                     if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
                                     if (person.dateChosen) {
-                                        Text(next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                        Text(if (person.yearKnown) next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))) else person.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = textColor, fontSize = 13.sp)
                                     } else {
                                         Text("Нужно выбрать дату рождения", color = if (darkTheme) Color(0xFFFFD18A) else Color(0xFF9A5A00), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                     }
