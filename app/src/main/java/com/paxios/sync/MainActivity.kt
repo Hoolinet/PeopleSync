@@ -1288,7 +1288,7 @@ private fun PeopleSyncScreen(
             pendingTransferPrefs.edit().putBoolean("visible", visible).apply()
         }
     }
-    var activePage by remember { mutableStateOf("sync") }
+    var activePage by remember { mutableStateOf("birthdays") }
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
     var birthdayRefreshNotice by remember { mutableStateOf<String?>(null) }
@@ -2343,8 +2343,15 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     }
                     val searchFieldFraction by animateFloatAsState(
                         targetValue = if (searchCollapsed) 0.82f else 1f,
-                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
                         label = "birthdaySearchWidth"
+                    )
+                    var scrollbarDragging by remember { mutableStateOf(false) }
+                    var scrollbarTouchY by remember { mutableFloatStateOf(0f) }
+                    val scrollbarHaloAlpha by animateFloatAsState(
+                        targetValue = if (scrollbarDragging) 1f else 0f,
+                        animationSpec = tween(durationMillis = if (scrollbarDragging) 90 else 220),
+                        label = "scrollbarHaloAlpha"
                     )
                     val pullDistance = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     val pullIndicatorHeight by animateDpAsState(
@@ -2513,13 +2520,17 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     )
                                     if (searchCollapsed) {
                                         Spacer(Modifier.width(6.dp))
-                                        IconButton(
-                                            onClick = {
+                                        Surface(
+                                            modifier = Modifier.size(44.dp).clickable {
                                                 refreshScope.launch { birthdayListState.animateScrollToItem(0) }
                                             },
-                                            modifier = Modifier.size(44.dp)
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = uiBlue.copy(alpha = 0.07f),
+                                            border = BorderStroke(1.2.dp, uiBlue.copy(alpha = 0.72f))
                                         ) {
-                                            Text("↑", color = uiBlue, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                                            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                                Text("↑", color = uiBlue, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                                            }
                                         }
                                     }
                                 }
@@ -2714,15 +2725,18 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         val travel = (viewport - thumb).coerceAtLeast(1f)
                                         detectDragGestures(
                                             onDragStart = { position ->
-                                                val current = birthdayListState.firstVisibleItemIndex.toFloat() /
-                                                    (totalScrollItems - 1).coerceAtLeast(1)
+                                                scrollbarDragging = true
+                                                scrollbarTouchY = position.y
                                                 val fraction = (position.y / travel).coerceIn(0f, 1f)
                                                 refreshScope.launch {
                                                     birthdayListState.scrollToItem((fraction * (totalScrollItems - 1)).toInt())
                                                 }
                                             },
+                                            onDragEnd = { scrollbarDragging = false },
+                                            onDragCancel = { scrollbarDragging = false },
                                             onDrag = { change, dragAmount ->
                                                 change.consume()
+                                                scrollbarTouchY = change.position.y
                                                 val current = birthdayListState.firstVisibleItemIndex.toFloat() /
                                                     (totalScrollItems - 1).coerceAtLeast(1)
                                                 val next = (current + dragAmount.y / travel).coerceIn(0f, 1f)
@@ -2751,6 +2765,18 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     size = Size(size.width, thumbHeight),
                                     cornerRadius = CornerRadius(6.dp.toPx())
                                 )
+                                if (scrollbarHaloAlpha > 0f) {
+                                    drawCircle(
+                                        color = uiBlue.copy(alpha = 0.20f * scrollbarHaloAlpha),
+                                        radius = 19.dp.toPx(),
+                                        center = Offset(size.width / 2f, scrollbarTouchY)
+                                    )
+                                    drawCircle(
+                                        color = Color.White.copy(alpha = 0.22f * scrollbarHaloAlpha),
+                                        radius = 12.dp.toPx(),
+                                        center = Offset(size.width / 2f, scrollbarTouchY)
+                                    )
+                                }
                             }
                         }
                     }
