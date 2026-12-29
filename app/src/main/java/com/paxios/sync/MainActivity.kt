@@ -3017,6 +3017,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)
                 )
+                }
             }
             val menuInteraction = remember { MutableInteractionSource() }
             val menuPressed by menuInteraction.collectIsPressedAsState()
