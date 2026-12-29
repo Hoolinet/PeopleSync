@@ -1260,7 +1260,11 @@ private fun PeopleSyncScreen(
             val currentPhoneDates = loadPhoneBirthdays().associateBy { birthdayIdentity(it) }
             val differences = found.mapNotNull { telegramItem ->
                 val phoneItem = currentPhoneDates[birthdayIdentity(telegramItem)] ?: return@mapNotNull null
-                if (phoneItem.date.monthValue != telegramItem.date.monthValue || phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth) {
+                val dayOrMonthDiffers = phoneItem.date.monthValue != telegramItem.date.monthValue ||
+                    phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth
+                val knownYearDiffers = telegramItem.yearKnown &&
+                    (!phoneItem.yearKnown || phoneItem.date.year != telegramItem.date.year)
+                if (dayOrMonthDiffers || knownYearDiffers) {
                     birthdayIdentity(phoneItem) to telegramItem
                 } else null
             }.toMap()
@@ -2241,8 +2245,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         ) {
                                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                                 Text("Дата рождения в Telegram отличается", color = if (darkTheme) Color(0xFFFFD18A) else Color(0xFF8A5700), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-                                                Text("В телефонной книге: " + person.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = textColor, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
-                                                Text("В Telegram: " + telegramDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                                val phoneDatePattern = if (person.yearKnown) "d MMMM yyyy" else "d MMMM"
+                                                val telegramDatePattern = if (telegramBirthday.yearKnown) "d MMMM yyyy" else "d MMMM"
+                                                Text("В телефонной книге: " + person.date.format(DateTimeFormatter.ofPattern(phoneDatePattern, Locale("ru"))), color = textColor, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
+                                                Text("В Telegram: " + telegramDate.format(DateTimeFormatter.ofPattern(telegramDatePattern, Locale("ru"))), color = textColor, fontSize = 13.sp)
                                                 Spacer(Modifier.height(10.dp))
                                                 Button(
                                                     onClick = {
