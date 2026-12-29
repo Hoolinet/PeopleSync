@@ -347,42 +347,80 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun findUniqueRawContact(birthday: Birthday): Long? {
-        val matches = mutableSetOf<Long>()
+        // Match the aggregated Android contact first. A single person may have
+        // several RAW_CONTACTS rows (Google, device, SIM, messenger accounts);
+        // counting those rows as separate people incorrectly rejects valid matches.
+        val contactIds = linkedSetOf<Long>()
         if (birthday.phone.isNotBlank()) {
+            val targetPhone = normalizePhone(birthday.phone)
+            if (targetPhone.isNotBlank()) {
+                contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    ),
+                    null, null, null
+                )?.use { cursor ->
+                    val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                    val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    while (cursor.moveToNext()) {
+                        if (normalizePhone(cursor.getString(phoneCol).orEmpty()) == targetPhone) {
+                            contactIds.add(cursor.getLong(contactCol))
+                        }
+                    }
+                }
+            }
+        } else {
             contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
                 null, null, null
             )?.use { cursor ->
-                val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID)
-                val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
+                val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)
                 while (cursor.moveToNext()) {
-                    if (normalizePhone(cursor.getString(phoneCol).orEmpty()) == birthday.phone) matches.add(cursor.getLong(rawCol))
+                    if (normalize(cursor.getString(nameCol).orEmpty()) == normalize(birthday.name)) {
+                        contactIds.add(cursor.getLong(idCol))
+                    }
                 }
             }
-            if (matches.size == 1) return matches.first()
-            return null
         }
+
+        // Names are only a fallback when there is no phone number. Never guess
+        // between two aggregated contacts sharing the same normalized phone/name.
+        if (contactIds.size != 1) return null
+        val contactId = contactIds.first()
+        data class WritableRaw(val id: Long, val primary: Boolean, val local: Boolean)
+        val writable = mutableListOf<WritableRaw>()
         contentResolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
-            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-            null, null, null
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(
+                ContactsContract.RawContacts._ID,
+                ContactsContract.RawContacts.IS_READ_ONLY,
+                ContactsContract.RawContacts.IS_PRIMARY,
+                ContactsContract.RawContacts.ACCOUNT_TYPE
+            ),
+            "${ContactsContract.RawContacts.CONTACT_ID}=? AND ${ContactsContract.RawContacts.DELETED}=0",
+            arrayOf(contactId.toString()),
+            null
         )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
-            val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)
             while (cursor.moveToNext()) {
-                if (normalize(cursor.getString(nameCol) ?: "") == normalize(birthday.name)) {
-                    val contactId = cursor.getLong(idCol)
-                    contentResolver.query(
-                        ContactsContract.RawContacts.CONTENT_URI,
-                        arrayOf(ContactsContract.RawContacts._ID),
-                        "${ContactsContract.RawContacts.CONTACT_ID}=? AND ${ContactsContract.RawContacts.DELETED}=0",
-                        arrayOf(contactId.toString()), null
-                    )?.use { raw -> while (raw.moveToNext()) matches.add(raw.getLong(0)) }
+                if (cursor.getInt(1) == 0) {
+                    writable.add(
+                        WritableRaw(
+                            cursor.getLong(0),
+                            cursor.getInt(2) == 1,
+                            cursor.isNull(3) || cursor.getString(3).isNullOrBlank()
+                        )
+                    )
                 }
             }
         }
-        return matches.singleOrNull()
+        return writable.sortedWith(
+            compareByDescending<WritableRaw> { it.primary }
+                .thenByDescending { it.local }
+        ).firstOrNull()?.id
     }
 
     private fun normalizePhone(value: String): String = try {
