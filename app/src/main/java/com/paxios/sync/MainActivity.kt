@@ -424,16 +424,38 @@ class MainActivity : ComponentActivity() {
     private fun replaceContactBirthday(birthday: Birthday): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
         val rawId = findUniqueRawContact(birthday) ?: return false
-        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val selection = "\${ContactsContract.Data.RAW_CONTACT_ID}=? AND \${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
         val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
             ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
-        val values = ContentValues().apply {
-            put(ContactsContract.CommonDataKinds.Event.START_DATE,
-                String.format(Locale.US, "--%02d-%02d", birthday.date.monthValue, birthday.date.dayOfMonth))
+        var existingId: Long? = null
+        var existingRawDate: String? = null
+        contentResolver.query(ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID, ContactsContract.CommonDataKinds.Event.START_DATE),
+            selection, args, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                existingId = cursor.getLong(0)
+                existingRawDate = cursor.getString(1)
+            }
         }
-        val updated = contentResolver.update(ContactsContract.Data.CONTENT_URI, values, selection, args)
-        return updated > 0 || saveContactBirthday(rawId, birthday)
+        val existingDate = existingRawDate?.let { parseBirthdayDate(it) }
+        val storedDate = when {
+            birthday.yearKnown -> String.format(Locale.US, "%04d-%02d-%02d", birthday.date.year, birthday.date.monthValue, birthday.date.dayOfMonth)
+            existingDate != null && existingRawDate?.let { birthdayYearKnown(it) } == true ->
+                String.format(Locale.US, "%04d-%02d-%02d", existingDate.year, birthday.date.monthValue, birthday.date.dayOfMonth)
+            else -> String.format(Locale.US, "--%02d-%02d", birthday.date.monthValue, birthday.date.dayOfMonth)
+        }
+        val values = ContentValues().apply { put(ContactsContract.CommonDataKinds.Event.START_DATE, storedDate) }
+        return if (existingId != null) {
+            contentResolver.update(ContactsContract.Data.CONTENT_URI, values,
+                "\${ContactsContract.Data._ID}=?", arrayOf(existingId.toString())) > 0
+        } else {
+            values.put(ContactsContract.Data.RAW_CONTACT_ID, rawId)
+            values.put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE)
+            values.put(ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY)
+            contentResolver.insert(ContactsContract.Data.CONTENT_URI, values) != null
+        }
     }
+
 
     // Explicit user-initiated transfer may update an existing birthday when Telegram
     // now provides a real year. A day/month-only Telegram value never overwrites an
@@ -1040,7 +1062,7 @@ private fun PeopleSyncScreen(
     var pendingBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var phoneBirthdays by remember { mutableStateOf<List<Birthday>>(emptyList()) }
     var calendarReminderStatuses by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-    var telegramBirthdayDates by remember { mutableStateOf<Map<String, LocalDate>>(emptyMap()) }
+    var telegramBirthdayDates by remember { mutableStateOf<Map<String, Birthday>>(emptyMap()) }
     val telegramDecisionPrefs = remember { context.getSharedPreferences("people_sync_telegram_date_decisions", android.content.Context.MODE_PRIVATE) }
     val calendarBulkOfferPrefs = remember { context.getSharedPreferences("people_sync_calendar_bulk_offer", android.content.Context.MODE_PRIVATE) }
     var calendarBulkOfferResolved by remember { mutableStateOf(calendarBulkOfferPrefs.getBoolean("resolved", false)) }
@@ -1239,7 +1261,7 @@ private fun PeopleSyncScreen(
             val differences = found.mapNotNull { telegramItem ->
                 val phoneItem = currentPhoneDates[birthdayIdentity(telegramItem)] ?: return@mapNotNull null
                 if (phoneItem.date.monthValue != telegramItem.date.monthValue || phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth) {
-                    birthdayIdentity(phoneItem) to telegramItem.date
+                    birthdayIdentity(phoneItem) to telegramItem
                 } else null
             }.toMap()
             mainHandler.post { telegramBirthdayDates = differences }
@@ -2207,8 +2229,9 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     }
                                     val pendingCalendar = pendingCalendarChanges.firstOrNull { birthdayIdentity(it) == personKey }
                                     val reminderInstalled = calendarReminderStatuses[personKey] == true
-                                    val telegramDate = telegramBirthdayDates[personKey]
-                                    if (telegramDate != null && acceptedTelegramDates[personKey] != telegramDate) {
+                                    val telegramBirthday = telegramBirthdayDates[personKey]
+                                    val telegramDate = telegramBirthday?.date
+                                    if (telegramBirthday != null && telegramDate != null && acceptedTelegramDates[personKey] != telegramDate) {
                                         Spacer(Modifier.height(10.dp))
                                         Card(
                                             modifier = Modifier.fillMaxWidth(),
@@ -2222,7 +2245,6 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 Spacer(Modifier.height(10.dp))
                                                 Button(
                                                     onClick = {
-                                                        val telegramBirthday = Birthday(person.name, telegramDate, person.phone)
                                                         val success = updateContactBirthday(telegramBirthday)
                                                         if (success) {
                                                             refreshBirthdaysAndDetectChanges()
