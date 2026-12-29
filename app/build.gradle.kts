@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 142
-        versionName = "1.77" // Refined scrollbar spacing
+        versionCode = 143
+        versionName = "1.78" // Refined scrollbar and finger tracking
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
