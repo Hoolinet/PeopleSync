@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
     // now provides a real year. A day/month-only Telegram value never overwrites an
     // existing phonebook birthday or removes its known year.
     private fun upsertContactBirthday(rawId: Long, birthday: Birthday): Boolean {
-        val selection = "\${ContactsContract.Data.RAW_CONTACT_ID}=? AND \${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
         val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
             ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
         val existingIds = mutableListOf<Long>()
