@@ -1293,8 +1293,19 @@ private fun PeopleSyncScreen(
     var menuExpanded by remember { mutableStateOf(false) }
     val menuPrefs = uiPrefs
     var menuSide by remember { mutableStateOf(menuPrefs.getString("menu_side", "left") ?: "left") }
-    var telegramPhone by remember { mutableStateOf(normalizeRussianPhoneInput(loadPhone())) }
+    // Keystore decryption can be slow on some Samsung devices. Never perform
+    // it during composition: render the screen immediately and restore the phone
+    // asynchronously after the first frame.
+    var telegramPhone by remember { mutableStateOf("+7") }
     var rememberMe by remember { mutableStateOf(isRemembered()) }
+    LaunchedEffect(Unit) {
+        val savedPhone = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { loadPhone() }.getOrDefault("")
+        }
+        if (savedPhone.isNotBlank() && telegramPhone == "+7") {
+            telegramPhone = normalizeRussianPhoneInput(savedPhone)
+        }
+    }
     var editingCredentials by remember { mutableStateOf(false) }
     var telegramInput by remember { mutableStateOf("") }
     var showTelegramAuthInput by remember { mutableStateOf(false) }
