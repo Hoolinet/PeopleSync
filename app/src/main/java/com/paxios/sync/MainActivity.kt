@@ -2792,6 +2792,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             )
                         }
                     }
+                    }
                 }
                 selectedReminderCancellation?.let { birthdayToCancel ->
                     AlertDialog(
