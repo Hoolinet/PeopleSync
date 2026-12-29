@@ -1328,9 +1328,22 @@ private fun PeopleSyncScreen(
     // Contact providers can be slow on large Samsung/OEM address books.
     // Never query Contacts or reconcile snapshots on the Android main thread.
     val birthdayRefreshRunning = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    fun refreshBirthdaysAndDetectChanges() {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
-        if (!birthdayRefreshRunning.compareAndSet(false, true)) return
+    fun refreshBirthdaysAndDetectChanges(onComplete: ((Boolean) -> Unit)? = null) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            onComplete?.invoke(false)
+            return
+        }
+        if (!birthdayRefreshRunning.compareAndSet(false, true)) {
+            // If a periodic/contact-observer refresh is already running, wait for it
+            // and then perform this explicit refresh so its completion can be reported.
+            Thread({
+                while (birthdayRefreshRunning.get()) {
+                    try { Thread.sleep(40L) } catch (_: InterruptedException) { }
+                }
+                refreshBirthdaysAndDetectChanges(onComplete)
+            }, "PeopleSync-refresh-waiter").start()
+            return
+        }
         val importingAtStart = latestImporting
         val pendingAtStart = pendingCalendarChanges
         Thread({
@@ -1380,10 +1393,14 @@ private fun PeopleSyncScreen(
                         showCalendarChanges = true
                     }
                     birthdayRefreshRunning.set(false)
+                    onComplete?.invoke(true)
                 }
             } catch (error: Throwable) {
                 android.util.Log.e("PeopleSync", "Phonebook refresh failed", error)
-                mainHandler.post { birthdayRefreshRunning.set(false) }
+                mainHandler.post {
+                    birthdayRefreshRunning.set(false)
+                    onComplete?.invoke(false)
+                }
             }
         }, "PeopleSync-phonebook-refresh").start()
     }
@@ -2383,28 +2400,33 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
 
                             override suspend fun onPreFling(available: Velocity): Velocity {
                                 if (pullDistance.floatValue >= 90f && !birthdayRefreshing) {
-                                    refreshScope.launch {
-                                        birthdayRefreshing = true
-                                        birthdayRefreshNotice = "Обновляем телефонную книгу и календарь…"
-                                        try {
-                                            refreshBirthdaysAndDetectChanges()
-                                            hasReadCalendarPermission =
-                                                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
-                                            if (hasReadCalendarPermission) {
-                                                refreshCalendarReminderStatuses()
-                                            } else {
-                                                calendarReminderStatuses = emptyMap()
+                                    birthdayRefreshing = true
+                                    birthdayRefreshNotice = "Обновляем телефонную книгу и календарь…"
+                                    refreshBirthdaysAndDetectChanges { contactsUpdated ->
+                                        refreshScope.launch {
+                                            try {
+                                                if (!contactsUpdated) throw IllegalStateException("Contacts refresh failed")
+                                                hasReadCalendarPermission =
+                                                    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
+                                                if (hasReadCalendarPermission) {
+                                                    val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                        loadCalendarReminderStatuses(phoneBirthdays)
+                                                    }
+                                                    calendarReminderStatuses = result
+                                                } else {
+                                                    calendarReminderStatuses = emptyMap()
+                                                }
+                                                birthdayRefreshNotice = "Данные обновлены"
+                                                Toast.makeText(context, "Данные обновлены", Toast.LENGTH_SHORT).show()
+                                            } catch (_: Exception) {
+                                                birthdayRefreshNotice = "Не удалось обновить данные"
+                                                Toast.makeText(context, "Не удалось обновить данные", Toast.LENGTH_SHORT).show()
+                                            } finally {
+                                                pullDistance.floatValue = 0f
+                                                birthdayRefreshing = false
+                                                kotlinx.coroutines.delay(2200L)
+                                                birthdayRefreshNotice = null
                                             }
-                                            birthdayRefreshNotice = "Данные обновлены"
-                                        } catch (_: Exception) {
-                                            birthdayRefreshNotice = "Не удалось обновить данные"
-                                        } finally {
-                                            // После завершения обновления всегда убираем
-                                            // pull-индикатор независимо от результата загрузки.
-                                            pullDistance.floatValue = 0f
-                                            birthdayRefreshing = false
-                                            kotlinx.coroutines.delay(1800L)
-                                            birthdayRefreshNotice = null
                                         }
                                     }
                                 }
