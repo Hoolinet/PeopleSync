@@ -2368,10 +2368,11 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     )
                     val birthdayPullConnection = remember(activePage, birthdayRefreshing) {
                         object : NestedScrollConnection {
-                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                // Observe the unconsumed downward drag from the list's parent.
+                                // This reliably activates only when the list is already at its top.
                                 if (activePage == "birthdays" && !birthdayRefreshing &&
-                                    available.y > 0f && birthdayListState.firstVisibleItemIndex == 0 &&
-                                    birthdayListState.firstVisibleItemScrollOffset == 0) {
+                                    available.y > 0f && !birthdayListState.canScrollBackward) {
                                     pullDistance.floatValue = (pullDistance.floatValue + available.y).coerceAtMost(180f)
                                     return Offset(0f, available.y)
                                 }
@@ -2419,10 +2420,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                     }
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().nestedScroll(birthdayPullConnection)) {
                         androidx.compose.foundation.lazy.LazyColumn(
                             state = birthdayListState,
-                            modifier = Modifier.fillMaxSize().padding(end = 12.dp).nestedScroll(birthdayPullConnection),
+                            modifier = Modifier.fillMaxSize().padding(end = 12.dp),
                             contentPadding = PaddingValues(bottom = 16.dp)
                         ) {
                         item(key = "birthday_pull_indicator") {
@@ -2755,9 +2756,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 scrollbarTouchY = change.position.y
                                                 // Use incremental, damped scrolling instead of jumping to an item index.
                                                 // This keeps the list movement proportional and much smoother under the finger.
-                                                refreshScope.launch {
-                                                    birthdayListState.scrollBy(dragAmount.y * 0.42f)
-                                                }
+                                                birthdayListState.scrollBy(dragAmount.y * 0.78f)
                                             }
                                         )
                                     } else Modifier)
