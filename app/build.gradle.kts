@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 113
-        versionName = "1.48" // Isolate Premium screen from background initialization
+        versionCode = 114
+        versionName = "1.49" // Fix Premium screen initialization order
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
