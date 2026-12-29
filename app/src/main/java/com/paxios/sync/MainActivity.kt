@@ -2350,7 +2350,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     var scrollbarTouchY by remember { mutableFloatStateOf(0f) }
                     val scrollbarHaloAlpha by animateFloatAsState(
                         targetValue = if (scrollbarDragging) 1f else 0f,
-                        animationSpec = tween(durationMillis = if (scrollbarDragging) 90 else 220),
+                        animationSpec = tween(durationMillis = if (scrollbarDragging) 90 else 0),
                         label = "scrollbarHaloAlpha"
                     )
                     val scrollbarVisibility by animateFloatAsState(
@@ -2737,7 +2737,14 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         val travel = (trackHeight - thumb).coerceAtLeast(1f)
                                         detectDragGestures(
                                             onDragStart = { position ->
-                                                scrollbarDragging = true
+                                                val currentTotal = birthdayListState.layoutInfo.totalItemsCount.coerceAtLeast(1)
+                                                val currentVisible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                                                val currentThumb = (trackHeight * currentVisible / currentTotal).coerceIn(44.dp.toPx(), trackHeight)
+                                                val currentMaxIndex = (currentTotal - 1).coerceAtLeast(1)
+                                                val currentFraction = (birthdayListState.firstVisibleItemIndex.toFloat() / currentMaxIndex).coerceIn(0f, 1f)
+                                                val currentTop = (trackHeight - currentThumb) * currentFraction
+                                                // Show the halo only when the finger initially lands on the thumb itself.
+                                                scrollbarDragging = position.y in currentTop..(currentTop + currentThumb)
                                                 scrollbarTouchY = position.y
                                                 val fraction = (position.y / travel).coerceIn(0f, 1f)
                                                 refreshScope.launch {
@@ -2786,8 +2793,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 }
                                 drawRoundRect(
                                     color = uiBlue.copy(alpha = 0.82f),
-                                    topLeft = Offset(0f, top),
-                                    size = Size(12.dp.toPx(), thumbHeight.coerceAtLeast(44.dp.toPx())),
+                                    topLeft = Offset(size.width / 2f - 4.dp.toPx(), top),
+                                    size = Size(8.dp.toPx(), thumbHeight.coerceAtLeast(44.dp.toPx())),
                                     cornerRadius = CornerRadius(6.dp.toPx())
                                 )
                             }
