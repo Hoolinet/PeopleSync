@@ -2500,7 +2500,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     OutlinedTextField(
                                         value = birthdaySearch,
                                         onValueChange = { birthdaySearch = it },
-                                        modifier = Modifier.weight(searchFieldFraction),
+                                        modifier = Modifier.fillMaxWidth(searchFieldFraction),
                                         singleLine = true,
                                         shape = RoundedCornerShape(28.dp),
                                         placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
