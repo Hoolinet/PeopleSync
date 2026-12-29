@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 119
-        versionName = "1.54" // Keep all contact and calendar refreshes off main thread
+        versionCode = 120
+        versionName = "1.55" // Restore pause, resume, full rescan, and birthday-year updates
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
