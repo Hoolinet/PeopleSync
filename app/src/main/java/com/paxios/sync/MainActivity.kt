@@ -2758,30 +2758,63 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .alpha(scrollbarVisibility)
                                     .then(if (searchCollapsed) Modifier.pointerInput(totalScrollItems) {
                                         val trackHeight = size.height.toFloat().coerceAtLeast(1f)
-                                        val visible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
-                                        val thumb = (trackHeight * visible / totalScrollItems).coerceIn(44.dp.toPx(), trackHeight)
-                                        val travel = (trackHeight - thumb).coerceAtLeast(1f)
+                                        var dragGrabOffset = 0f
+                                        var dragThumbActive = false
                                         detectDragGestures(
                                             onDragStart = { position ->
-                                                val currentTotal = birthdayListState.layoutInfo.totalItemsCount.coerceAtLeast(1)
-                                                val currentVisible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                                                val info = birthdayListState.layoutInfo
+                                                val currentTotal = info.totalItemsCount.coerceAtLeast(1)
+                                                val currentVisible = info.visibleItemsInfo.size.coerceAtLeast(1)
+                                                val averageItemSize = info.visibleItemsInfo
+                                                    .map { it.size.toFloat() }
+                                                    .average()
+                                                    .toFloat()
+                                                    .coerceAtLeast(1f)
                                                 val currentThumb = (trackHeight * currentVisible / currentTotal).coerceIn(44.dp.toPx(), trackHeight)
-                                                val currentMaxIndex = (currentTotal - 1).coerceAtLeast(1)
-                                                val currentFraction = (birthdayListState.firstVisibleItemIndex.toFloat() / currentMaxIndex).coerceIn(0f, 1f)
-                                                val currentTop = (trackHeight - currentThumb) * currentFraction
-                                                // Show the halo only when the finger initially lands on the thumb itself.
-                                                scrollbarDragging = position.y in currentTop..(currentTop + currentThumb)
+                                                val currentTravel = (trackHeight - currentThumb).coerceAtLeast(1f)
+                                                val maxItemPosition = (currentTotal - currentVisible).coerceAtLeast(1)
+                                                val currentPosition = birthdayListState.firstVisibleItemIndex +
+                                                    birthdayListState.firstVisibleItemScrollOffset / averageItemSize
+                                                val currentFraction = (currentPosition / maxItemPosition).coerceIn(0f, 1f)
+                                                val currentTop = currentTravel * currentFraction
+                                                dragThumbActive = position.y in currentTop..(currentTop + currentThumb)
+                                                scrollbarDragging = dragThumbActive
+                                                if (dragThumbActive) dragGrabOffset = position.y - currentTop
                                                 scrollbarTouchY = position.y
                                             },
-                                            onDragEnd = { scrollbarDragging = false },
-                                            onDragCancel = { scrollbarDragging = false },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                scrollbarTouchY = change.position.y
-                                                // Use incremental, damped scrolling instead of jumping to an item index.
-                                                // This keeps the list movement proportional and much smoother under the finger.
-                                                refreshScope.launch {
-                                                    birthdayListState.scrollBy(dragAmount.y * 1.65f)
+                                            onDragEnd = {
+                                                dragThumbActive = false
+                                                scrollbarDragging = false
+                                            },
+                                            onDragCancel = {
+                                                dragThumbActive = false
+                                                scrollbarDragging = false
+                                            },
+                                            onDrag = { change, _ ->
+                                                if (dragThumbActive) {
+                                                    change.consume()
+                                                    scrollbarTouchY = change.position.y
+                                                    val info = birthdayListState.layoutInfo
+                                                    val currentTotal = info.totalItemsCount.coerceAtLeast(1)
+                                                    val currentVisible = info.visibleItemsInfo.size.coerceAtLeast(1)
+                                                    val averageItemSize = info.visibleItemsInfo
+                                                        .map { it.size.toFloat() }
+                                                        .average()
+                                                        .toFloat()
+                                                        .coerceAtLeast(1f)
+                                                    val thumb = (trackHeight * currentVisible / currentTotal).coerceIn(44.dp.toPx(), trackHeight)
+                                                    val travel = (trackHeight - thumb).coerceAtLeast(1f)
+                                                    val maxItemPosition = (currentTotal - currentVisible).coerceAtLeast(1)
+                                                    val currentPosition = birthdayListState.firstVisibleItemIndex +
+                                                        birthdayListState.firstVisibleItemScrollOffset / averageItemSize
+                                                    val currentTop = travel * (currentPosition / maxItemPosition).coerceIn(0f, 1f)
+                                                    val targetTop = (change.position.y - dragGrabOffset).coerceIn(0f, travel)
+                                                    val targetDelta = targetTop - currentTop
+                                                    val maxScrollPx = (averageItemSize * currentTotal - info.viewportSize.height)
+                                                        .coerceAtLeast(0f)
+                                                    if (maxScrollPx > 0f) {
+                                                        birthdayListState.scrollBy(targetDelta * maxScrollPx / travel)
+                                                    }
                                                 }
                                             }
                                         )
@@ -2790,8 +2823,15 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 val total = birthdayListState.layoutInfo.totalItemsCount.coerceAtLeast(1)
                                 val visible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
                                 val thumbHeight = (size.height * visible / total).coerceIn(44.dp.toPx(), size.height)
-                                val maxIndex = (total - 1).coerceAtLeast(1)
-                                val fraction = (birthdayListState.firstVisibleItemIndex.toFloat() / maxIndex).coerceIn(0f, 1f)
+                                val maxIndex = (total - visible).coerceAtLeast(1)
+                                val averageItemSize = birthdayListState.layoutInfo.visibleItemsInfo
+                                    .map { it.size.toFloat() }
+                                    .average()
+                                    .toFloat()
+                                    .coerceAtLeast(1f)
+                                val currentPosition = birthdayListState.firstVisibleItemIndex +
+                                    birthdayListState.firstVisibleItemScrollOffset / averageItemSize
+                                val fraction = (currentPosition / maxIndex).coerceIn(0f, 1f)
                                 val top = (size.height - thumbHeight) * fraction
                                 drawRoundRect(
                                     color = uiMuted.copy(alpha = 0.16f),
