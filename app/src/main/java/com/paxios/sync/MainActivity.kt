@@ -2452,23 +2452,12 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     Box(Modifier.fillMaxSize().nestedScroll(birthdayPullConnection)) {
                         androidx.compose.foundation.lazy.LazyColumn(
                             state = birthdayListState,
-                            modifier = Modifier.fillMaxSize().padding(end = 12.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(end = 12.dp)
+                                .graphicsLayer { translationY = pullDistance.floatValue },
                             contentPadding = PaddingValues(bottom = 16.dp)
                         ) {
-                        item(key = "birthday_pull_indicator") {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().height(pullIndicatorHeight),
-                                contentAlignment = androidx.compose.ui.Alignment.Center
-                            ) {
-                                if (pullDistance.floatValue > 0f || birthdayRefreshing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(25.dp),
-                                        color = uiBlue,
-                                        strokeWidth = 2.5.dp
-                                    )
-                                }
-                            }
-                        }
                         if (birthdayRefreshNotice != null) {
                             item(key = "birthday_refresh_notice") {
                                 Surface(
@@ -2752,6 +2741,19 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                         }
+                        if (pullDistance.floatValue > 0f || birthdayRefreshing) {
+                            Box(
+                                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                                    .fillMaxWidth().height(pullIndicatorHeight),
+                                contentAlignment = androidx.compose.ui.Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(25.dp),
+                                    color = uiBlue,
+                                    strokeWidth = 2.5.dp
+                                )
+                            }
+                        }
                         val totalScrollItems = birthdayListState.layoutInfo.totalItemsCount
                         if (totalScrollItems > 1) {
                             Canvas(
@@ -2824,7 +2826,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                         .coerceAtLeast(0f)
                                                     if (maxScrollPx > 0f) {
                                                         // Slightly damp the mapping so a deliberate drag remains easy to follow.
-                                                        val scrollDelta = targetDelta * maxScrollPx / travel * 0.72f
+                                                        val scrollDelta = targetDelta * maxScrollPx / travel
                                                         refreshScope.launch {
                                                             birthdayListState.scrollBy(scrollDelta)
                                                         }
