@@ -1725,15 +1725,23 @@ if (importing || birthdaysImported) {
     Text(etaText, color = uiMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
 }
 if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.sp)
+val correctionPhoneKey: (String) -> String = { value ->
+    try {
+        val util = com.google.i18n.phonenumbers.PhoneNumberUtil.getInstance()
+        val parsed = util.parse(value, Locale.getDefault().country.ifBlank { "RU" })
+        if (util.isValidNumber(parsed)) util.format(parsed, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164) else ""
+    } catch (_: Exception) { "" }
+}
 val dateCorrections = pendingBirthdays.mapNotNull { telegramItem ->
-    val telegramDigits = telegramItem.phone.filter { it.isDigit() }
-    val telegramKey = if (telegramDigits.length == 11 && (telegramDigits.startsWith("7") || telegramDigits.startsWith("8"))) telegramDigits.substring(1) else telegramDigits
+    val telegramKey = correctionPhoneKey(telegramItem.phone)
     if (telegramKey.isBlank()) return@mapNotNull null
-    val phoneItem = phoneBirthdays.firstOrNull { phoneItem ->
-        val digits = phoneItem.phone.filter { it.isDigit() }
-        val key = if (digits.length == 11 && (digits.startsWith("7") || digits.startsWith("8"))) digits.substring(1) else digits
-        key == telegramKey
-    } ?: return@mapNotNull null
+    // Do not display or offer a correction if either side contains an ambiguous
+    // duplicate number. The contact writer also independently enforces uniqueness.
+    val telegramMatches = pendingBirthdays.filter { correctionPhoneKey(it.phone) == telegramKey }
+    if (telegramMatches.size != 1) return@mapNotNull null
+    val phoneMatches = phoneBirthdays.filter { correctionPhoneKey(it.phone) == telegramKey }
+    if (phoneMatches.size != 1) return@mapNotNull null
+    val phoneItem = phoneMatches.single()
     if (phoneItem.date.monthValue == telegramItem.date.monthValue && phoneItem.date.dayOfMonth == telegramItem.date.dayOfMonth) null else phoneItem to telegramItem
 }
 if (birthdaysImported && dateCorrections.isNotEmpty()) {
