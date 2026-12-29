@@ -3,6 +3,8 @@ name: Сборка People Sync APK
 on:
   workflow_dispatch:
   push:
+    branches: [ "main", "feature/birthday-search-scroll-to-top" ]
+  pull_request:
     branches: [ "main" ]
 
 permissions:
