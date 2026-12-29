@@ -1287,7 +1287,7 @@ private fun PeopleSyncScreen(
             pendingTransferPrefs.edit().putBoolean("visible", visible).apply()
         }
     }
-    var activePage by remember { mutableStateOf("sync") }
+    var activePage by remember { mutableStateOf("birthdays") }
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
     var birthdayRefreshNotice by remember { mutableStateOf<String?>(null) }
@@ -2950,8 +2950,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
                         Text("МЕНЮ", color = uiMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                         listOf(
-                            "⌂" to ("Синхронизация" to "sync"),
                             "✦" to ("Ближайшие дни рождения" to "birthdays"),
+                            "⌂" to ("Синхронизация" to "sync"),
                             "☷" to ("Инструкция" to "guide"),
                             "⚙" to ("Настройки" to "settings"),
                             "ⓘ" to ("О приложении" to "about")
