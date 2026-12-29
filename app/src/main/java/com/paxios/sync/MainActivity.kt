@@ -1404,37 +1404,15 @@ private fun PeopleSyncScreen(
             }
         }, "PeopleSync-phonebook-refresh").start()
     }
-    val contactRefreshRunnable = remember {
-        Runnable { refreshBirthdaysAndDetectChanges() }
-    }
-    DisposableEffect(context, hasReadContactsPermission) {
-        val observer = if (hasReadContactsPermission) object : ContentObserver(mainHandler) {
-            override fun onChange(selfChange: Boolean) {
-                mainHandler.removeCallbacks(contactRefreshRunnable)
-                mainHandler.postDelayed(contactRefreshRunnable, 500L)
-            }
-        } else null
-        // Contact providers may notify either the aggregate Contacts URI or individual Data rows.
-        observer?.let {
-            context.contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, it)
-            context.contentResolver.registerContentObserver(ContactsContract.Data.CONTENT_URI, true, it)
+    // Automatically read the phonebook exactly once per app process, after
+    // Contacts permission becomes available. Further refreshes are user-driven
+    // (pull-to-refresh) or follow an explicit in-app contact edit/import.
+    var initialPhonebookRefreshDone by remember { mutableStateOf(false) }
+    LaunchedEffect(hasReadContactsPermission) {
+        if (hasReadContactsPermission && !initialPhonebookRefreshDone) {
+            initialPhonebookRefreshDone = true
+            refreshBirthdaysAndDetectChanges()
         }
-        onDispose {
-            observer?.let {
-                context.contentResolver.unregisterContentObserver(it)
-                mainHandler.removeCallbacks(contactRefreshRunnable)
-            }
-        }
-    }
-    // Read the phonebook once on launch. Thereafter use the Contacts observer,
-    // page entry, and the explicit pull-to-refresh gesture. Avoid polling every
-    // 10 seconds: repeated provider queries can compete with scrolling on large
-    // Samsung address books and make the UI feel frozen.
-    LaunchedEffect(Unit) {
-        refreshBirthdaysAndDetectChanges()
-    }
-    LaunchedEffect(activePage) {
-        if (activePage == "birthdays") refreshBirthdaysAndDetectChanges()
     }
     LaunchedEffect(phoneBirthdays, hasReadCalendarPermission) {
         if (hasReadCalendarPermission) {
