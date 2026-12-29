@@ -1404,9 +1404,30 @@ private fun PeopleSyncScreen(
             }
         }, "PeopleSync-phonebook-refresh").start()
     }
-    // Automatically read the phonebook exactly once per app process, after
-    // Contacts permission becomes available. Further refreshes are user-driven
-    // (pull-to-refresh) or follow an explicit in-app contact edit/import.
+    // Automatically read once at app start, then react only to actual
+    // Contacts provider changes. Debounce provider notifications because one
+    // edit can produce several URI notifications.
+    val contactRefreshRunnable = remember {
+        Runnable { refreshBirthdaysAndDetectChanges() }
+    }
+    DisposableEffect(context, hasReadContactsPermission) {
+        val observer = if (hasReadContactsPermission) object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean) {
+                mainHandler.removeCallbacks(contactRefreshRunnable)
+                mainHandler.postDelayed(contactRefreshRunnable, 700L)
+            }
+        } else null
+        observer?.let {
+            context.contentResolver.registerContentObserver(ContactsContract.Contacts.CONTENT_URI, true, it)
+            context.contentResolver.registerContentObserver(ContactsContract.Data.CONTENT_URI, true, it)
+        }
+        onDispose {
+            observer?.let {
+                context.contentResolver.unregisterContentObserver(it)
+                mainHandler.removeCallbacks(contactRefreshRunnable)
+            }
+        }
+    }
     var initialPhonebookRefreshDone by remember { mutableStateOf(false) }
     LaunchedEffect(hasReadContactsPermission) {
         if (hasReadContactsPermission && !initialPhonebookRefreshDone) {
