@@ -1260,6 +1260,18 @@ private fun PeopleSyncScreen(
         telegramManager.scanPhonebook(onResult = { found, message ->
             mainHandler.post {
                 scanning = false
+                if (restartScanAfterPause) {
+                    restartScanAfterPause = false
+                    telegramManager.discardPausedScan()
+                    telegramManager.resetScanHistory()
+                    pendingBirthdays = emptyList()
+                    telegramBirthdayDates = emptyMap()
+                    birthdaysImported = false
+                    scanPaused = false
+                    report = "История проверки очищена. Запускаем полное сканирование заново…"
+                    performTelegramScan()
+                    return@post
+                }
                 scanPaused = message.contains("временно ограничил частоту", true)
                 if (scanPaused) {
                     scanProgressText = "Пауза: Telegram ограничил частоту запросов."
@@ -1743,31 +1755,59 @@ private fun PeopleSyncScreen(
                         }
                         if (scanning) {
                             OutlinedButton(onClick = {
+                                restartScanAfterPause = false
+                                telegramManager.pauseScan()
+                                scanProgressText = "Приостанавливаем сканирование. После паузы можно перенести найденные даты…"
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Пауза и перенести найденное")
+                            }
+                            OutlinedButton(onClick = {
                                 restartScanAfterPause = true
                                 telegramManager.pauseScan()
                                 scanProgressText = "Останавливаем текущую проверку перед полным перезапуском…"
                             }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Стоп и начать заново")
+                                Text("Запустить заново")
                             }
                         } else if (scanPaused) {
+                            if (telegramManager.canResumeScan()) {
+                                Button(onClick = {
+                                    scanning = true
+                                    scanPaused = false
+                                    scanProgressText = "Продолжаем сканирование…"
+                                    telegramManager.resumeScan()
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Продолжить сканирование")
+                                }
+                            } else {
+                                Text("Telegram временно ограничил запросы. Продолжить можно после нового запуска.", color = uiMuted, fontSize = 11.sp)
+                            }
+                            OutlinedButton(onClick = {
+                                telegramManager.discardPausedScan()
+                                telegramManager.resetScanHistory()
+                                pendingBirthdays = emptyList()
+                                telegramBirthdayDates = emptyMap()
+                                birthdaysImported = false
+                                scanning = false
+                                scanPaused = false
+                                scanProgress = 0
+                                scanStartedAt = System.currentTimeMillis()
+                                report = "История проверки очищена. Запускаем полное сканирование заново…"
+                                performTelegramScan()
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Запустить заново")
+                            }
+                        } else if (telegramAuthStep == "ready" || telegramManager.isAuthorized()) {
                             OutlinedButton(onClick = {
                                 telegramManager.resetScanHistory()
                                 pendingBirthdays = emptyList()
                                 telegramBirthdayDates = emptyMap()
                                 birthdaysImported = false
-                                scanPaused = false
-                                report = "История проверки очищена. Запускаем полное сканирование заново…"
+                                scanProgress = 0
+                                scanStartedAt = System.currentTimeMillis()
+                                report = "История проверки очищена. Запускаем полное сканирование всех контактов…"
                                 performTelegramScan()
                             }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Стоп и начать заново")
-                            }
-                            Button(onClick = {
-                                scanning = true
-                                scanPaused = false
-                                scanProgressText = "Продолжаем сканирование…"
-                                telegramManager.resumeScan()
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Продолжить сканирование")
+                                Text("Полное сканирование заново")
                             }
                         }
                         if (scanning || scanPaused) {
