@@ -1029,6 +1029,8 @@ private fun PeopleSyncScreen(
     var showCalendarChanges by remember { mutableStateOf(false) }
     var calendarUpdatePermissionPending by remember { mutableStateOf(false) }
     var birthdaysImported by remember { mutableStateOf(false) }
+    var selectedDateCorrection by remember { mutableStateOf<Pair<Birthday, Birthday>?>(null) }
+    var correctingBirthday by remember { mutableStateOf(false) }
     var calendarOfferVisible by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var scanPaused by remember { mutableStateOf(false) }
@@ -1723,6 +1725,31 @@ if (importing || birthdaysImported) {
     Text(etaText, color = uiMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
 }
 if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.sp)
+val dateCorrections = pendingBirthdays.mapNotNull { telegramItem ->
+    val telegramDigits = telegramItem.phone.filter { it.isDigit() }
+    val telegramKey = if (telegramDigits.length == 11 && (telegramDigits.startsWith("7") || telegramDigits.startsWith("8"))) telegramDigits.substring(1) else telegramDigits
+    if (telegramKey.isBlank()) return@mapNotNull null
+    val phoneItem = phoneBirthdays.firstOrNull { phoneItem ->
+        val digits = phoneItem.phone.filter { it.isDigit() }
+        val key = if (digits.length == 11 && (digits.startsWith("7") || digits.startsWith("8"))) digits.substring(1) else digits
+        key == telegramKey
+    } ?: return@mapNotNull null
+    if (phoneItem.date.monthValue == telegramItem.date.monthValue && phoneItem.date.dayOfMonth == telegramItem.date.dayOfMonth) null else phoneItem to telegramItem
+}
+if (birthdaysImported && dateCorrections.isNotEmpty()) {
+    Text("Найдены даты, отличающиеся от телефонной книги: ${dateCorrections.size}", color = uiNavy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+    Text("Проверь каждое расхождение. Исправление меняет дату в контакте только после подтверждения.", color = uiMuted, fontSize = 12.sp)
+    dateCorrections.forEach { (phoneItem, telegramItem) ->
+        Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = uiCard), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text(phoneItem.name, color = uiNavy, fontWeight = FontWeight.SemiBold)
+                Text("В телефонной книге: " + phoneItem.date.format(DateTimeFormatter.ofPattern(if (phoneItem.yearKnown) "d MMMM yyyy" else "d MMMM", Locale("ru"))), color = uiMuted, fontSize = 12.sp)
+                Text("В Telegram: " + telegramItem.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = uiBlue, fontSize = 12.sp)
+                TextButton(onClick = { selectedDateCorrection = phoneItem to telegramItem }, enabled = !correctingBirthday) { Text("Исправить дату") }
+            }
+        }
+    }
+}
                         }
                         if (calendarOfferVisible && birthdaysImported) {
                             Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = uiNavy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
@@ -2165,6 +2192,33 @@ if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.
                         containerColor = uiCard,
                         titleContentColor = uiNavy,
                         textContentColor = uiMuted
+                    )
+                }
+                if (selectedDateCorrection != null) {
+                    val (phoneItem, telegramItem) = selectedDateCorrection!!
+                    AlertDialog(
+                        onDismissRequest = { if (!correctingBirthday) selectedDateCorrection = null },
+                        title = { Text("Исправить дату рождения?") },
+                        text = { Text("Для контакта «${phoneItem.name}» дата в телефонной книге изменится с ${phoneItem.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru")))} на ${telegramItem.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru")))} по данным Telegram. Изменение произойдёт только после подтверждения.") },
+                        confirmButton = {
+                            TextButton(enabled = !correctingBirthday, onClick = {
+                                correctingBirthday = true
+                                Thread {
+                                    val success = updateContactBirthday(telegramItem)
+                                    mainHandler.post {
+                                        correctingBirthday = false
+                                        if (success) {
+                                            phoneBirthdays = loadPhoneBirthdays()
+                                            Toast.makeText(context, "Дата рождения исправлена.", Toast.LENGTH_LONG).show()
+                                        } else {
+                                            Toast.makeText(context, "Не удалось изменить дату. Проверь разрешение на контакты и совпадение номера.", Toast.LENGTH_LONG).show()
+                                        }
+                                        selectedDateCorrection = null
+                                    }
+                                }.start()
+                            }) { Text(if (correctingBirthday) "Исправляем…" else "Исправить") }
+                        },
+                        dismissButton = { TextButton(enabled = !correctingBirthday, onClick = { selectedDateCorrection = null }) { Text("Отмена") } }
                     )
                 }
                 if (showCalendarChanges) {
