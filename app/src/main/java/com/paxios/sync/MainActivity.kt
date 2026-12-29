@@ -869,9 +869,9 @@ private fun PeopleSyncScreen(
                 licensePrefs.getString("activated_version", "") == BuildConfig.VERSION_NAME
         )
     }
-    var licenseScreen by remember { mutableStateOf(false) }
-    var licenseInput by remember { mutableStateOf("") }
-    var licenseError by remember { mutableStateOf("") }
+    var licenseScreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var licenseInput by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var licenseError by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
 
     var darkTheme by remember { mutableStateOf(uiPrefs.getBoolean("dark_theme", false)) }
     val uiNavy = if (darkTheme) Color(0xFFE7EEFF) else Navy
@@ -1198,7 +1198,6 @@ private fun PeopleSyncScreen(
                                 Text("Без рекламы · По персональному ключу", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                                 Spacer(Modifier.height(14.dp))
                                 Button(onClick = {
-                                    licenseInput = ""
                                     licenseError = ""
                                     licenseScreen = true
                                 }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
