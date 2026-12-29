@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 140
-        versionName = "1.75" // Reliable refresh completion notice
+        versionCode = 141
+        versionName = "1.76" // Finger-tracking birthday scrollbar
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
