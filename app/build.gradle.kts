@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 126
-        versionName = "1.61" // Keep transfer dismissal responsive with background persistence
+        versionCode = 127
+        versionName = "1.62" // Restore saved scan results asynchronously after first frame
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
