@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 128
-        versionName = "1.63" // Decrypt saved Telegram phone asynchronously to prevent startup ANR
+        versionCode = 129
+        versionName = "1.64" // Decrypt saved Telegram phone asynchronously to prevent startup ANR
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
