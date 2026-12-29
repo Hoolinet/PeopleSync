@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 138
-        versionName = "1.73" // Fix coroutine scrolling build
+        versionCode = 139
+        versionName = "1.74" // Pull-to-refresh and scrollbar speed fixes
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
