@@ -391,14 +391,12 @@ class MainActivity : ComponentActivity() {
         // between two aggregated contacts sharing the same normalized phone/name.
         if (contactIds.size != 1) return null
         val contactId = contactIds.first()
-        data class WritableRaw(val id: Long, val primary: Boolean, val local: Boolean)
+        data class WritableRaw(val id: Long, val local: Boolean)
         val writable = mutableListOf<WritableRaw>()
         contentResolver.query(
             ContactsContract.RawContacts.CONTENT_URI,
             arrayOf(
                 ContactsContract.RawContacts._ID,
-                ContactsContract.RawContacts.IS_READ_ONLY,
-                ContactsContract.RawContacts.IS_PRIMARY,
                 ContactsContract.RawContacts.ACCOUNT_TYPE
             ),
             "${ContactsContract.RawContacts.CONTACT_ID}=? AND ${ContactsContract.RawContacts.DELETED}=0",
@@ -406,21 +404,13 @@ class MainActivity : ComponentActivity() {
             null
         )?.use { cursor ->
             while (cursor.moveToNext()) {
-                if (cursor.getInt(1) == 0) {
-                    writable.add(
-                        WritableRaw(
-                            cursor.getLong(0),
-                            cursor.getInt(2) == 1,
-                            cursor.isNull(3) || cursor.getString(3).isNullOrBlank()
-                        )
-                    )
-                }
+                val accountType = if (cursor.isNull(1)) "" else cursor.getString(1).orEmpty()
+                writable.add(WritableRaw(cursor.getLong(0), accountType.isBlank()))
             }
         }
-        return writable.sortedWith(
-            compareByDescending<WritableRaw> { it.primary }
-                .thenByDescending { it.local }
-        ).firstOrNull()?.id
+        // Prefer a device-local raw contact; otherwise try the first account row.
+        // Provider write failures are handled by saveContactBirthday().
+        return writable.sortedByDescending { it.local }.firstOrNull()?.id
     }
 
     private fun normalizePhone(value: String): String = try {
