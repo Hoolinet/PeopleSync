@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 136
-        versionName = "1.71" // Smoother slower scrollbar dragging
+        versionCode = 137
+        versionName = "1.72" // Restore pull-to-refresh and tune scrollbar speed
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
