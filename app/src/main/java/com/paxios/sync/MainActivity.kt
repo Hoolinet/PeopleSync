@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -2334,6 +2335,17 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
 
                     val birthdayListState = rememberLazyListState()
                     val refreshScope = rememberCoroutineScope()
+                    val searchCollapsed by remember {
+                        derivedStateOf {
+                            birthdayListState.firstVisibleItemIndex > 2 ||
+                                (birthdayListState.firstVisibleItemIndex == 2 && birthdayListState.firstVisibleItemScrollOffset > 72)
+                        }
+                    }
+                    val searchFieldFraction by animateFloatAsState(
+                        targetValue = if (searchCollapsed) 0.82f else 1f,
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                        label = "birthdaySearchWidth"
+                    )
                     val pullDistance = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     val pullIndicatorHeight by animateDpAsState(
                         targetValue = if (birthdayRefreshing) 54.dp else
@@ -2394,11 +2406,12 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                     }
-                    androidx.compose.foundation.lazy.LazyColumn(
-                        state = birthdayListState,
-                        modifier = Modifier.fillMaxSize().nestedScroll(birthdayPullConnection),
-                        contentPadding = PaddingValues(bottom = 16.dp)
-                    ) {
+                    Box(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.lazy.LazyColumn(
+                            state = birthdayListState,
+                            modifier = Modifier.fillMaxSize().padding(end = 12.dp).nestedScroll(birthdayPullConnection),
+                            contentPadding = PaddingValues(bottom = 16.dp)
+                        ) {
                         item(key = "birthday_pull_indicator") {
                             Box(
                                 modifier = Modifier.fillMaxWidth().height(pullIndicatorHeight),
@@ -2480,11 +2493,14 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 modifier = Modifier.fillMaxWidth(),
                                 color = uiBackground
                             ) {
-                                Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
                                     OutlinedTextField(
                                         value = birthdaySearch,
                                         onValueChange = { birthdaySearch = it },
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.weight(searchFieldFraction),
                                         singleLine = true,
                                         shape = RoundedCornerShape(28.dp),
                                         placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
@@ -2495,6 +2511,17 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             }
                                         }
                                     )
+                                    if (searchCollapsed) {
+                                        Spacer(Modifier.width(6.dp))
+                                        IconButton(
+                                            onClick = {
+                                                refreshScope.launch { birthdayListState.animateScrollToItem(0) }
+                                            },
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            Text("↑", color = uiBlue, fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2669,6 +2696,61 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         Button(onClick = { greetingPerson = person }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))) { Text("Поздравить") }
                                     }
                                 }
+                            }
+                        }
+                        }
+                        val totalScrollItems = birthdayListState.layoutInfo.totalItemsCount
+                        if (totalScrollItems > 1) {
+                            Canvas(
+                                modifier = Modifier
+                                    .align(androidx.compose.ui.Alignment.CenterEnd)
+                                    .width(12.dp)
+                                    .fillMaxHeight()
+                                    .padding(vertical = 8.dp)
+                                    .pointerInput(totalScrollItems) {
+                                        val viewport = birthdayListState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                                        val visible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                                        val thumb = (viewport * visible / totalScrollItems).coerceIn(44.dp.toPx(), viewport)
+                                        val travel = (viewport - thumb).coerceAtLeast(1f)
+                                        detectDragGestures(
+                                            onDragStart = { position ->
+                                                val current = birthdayListState.firstVisibleItemIndex.toFloat() /
+                                                    (totalScrollItems - 1).coerceAtLeast(1)
+                                                val fraction = (position.y / travel).coerceIn(0f, 1f)
+                                                refreshScope.launch {
+                                                    birthdayListState.scrollToItem((fraction * (totalScrollItems - 1)).toInt())
+                                                }
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val current = birthdayListState.firstVisibleItemIndex.toFloat() /
+                                                    (totalScrollItems - 1).coerceAtLeast(1)
+                                                val next = (current + dragAmount.y / travel).coerceIn(0f, 1f)
+                                                refreshScope.launch {
+                                                    birthdayListState.scrollToItem((next * (totalScrollItems - 1)).toInt())
+                                                }
+                                            }
+                                        )
+                                    }
+                            ) {
+                                val total = birthdayListState.layoutInfo.totalItemsCount.coerceAtLeast(1)
+                                val visible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                                val thumbHeight = (size.height * visible / total).coerceIn(44.dp.toPx(), size.height)
+                                val maxIndex = (total - 1).coerceAtLeast(1)
+                                val fraction = (birthdayListState.firstVisibleItemIndex.toFloat() / maxIndex).coerceIn(0f, 1f)
+                                val top = (size.height - thumbHeight) * fraction
+                                drawRoundRect(
+                                    color = uiMuted.copy(alpha = 0.16f),
+                                    topLeft = Offset(size.width / 2f - 1.5.dp.toPx(), 0f),
+                                    size = Size(3.dp.toPx(), size.height),
+                                    cornerRadius = CornerRadius(2.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = uiBlue.copy(alpha = 0.78f),
+                                    topLeft = Offset(0f, top),
+                                    size = Size(size.width, thumbHeight),
+                                    cornerRadius = CornerRadius(6.dp.toPx())
+                                )
                             }
                         }
                     }
