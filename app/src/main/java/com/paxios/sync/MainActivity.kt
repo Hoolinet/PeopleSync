@@ -1,865 +1,4 @@
-package com.paxios.sync
-
-import android.Manifest
-import android.content.ContentValues
-import android.content.ContentUris
-import android.content.Intent
-import android.net.Uri
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.widget.Toast
-import android.content.pm.PackageManager
-import android.os.Bundle
-import android.database.ContentObserver
-import android.os.Handler
-import android.os.Looper
-import android.provider.CalendarContract
-import android.provider.ContactsContract
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.border
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import org.json.JSONArray
-import org.json.JSONObject
-import kotlinx.coroutines.launch
-
-private val Navy = Color(0xFF173F75)
-private val Blue = Color(0xFF2457A6)
-private val Pale = Color(0xFFF4F7FC)
-private val Muted = Color(0xFF66748A)
-
-data class Birthday(val name: String, val date: LocalDate, val phone: String = "", val alternativeDates: List<LocalDate> = emptyList(), val dateChosen: Boolean = true, val yearKnown: Boolean = true)
-
-private fun birthdayIdentity(item: Birthday): String = if (item.phone.isNotBlank()) item.phone.filter { it.isDigit() } else normalize(item.name)
-
-class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContent {
-            PeopleSyncScreen(
-                sync = ::syncBirthdays,
-                hasPermissions = ::hasPermissions,
-                loadPhone = { TelegramCredentialsStore.loadPhone(this) },
-                loadPhoneBirthdays = ::loadPhoneBirthdays,
-                updateContactBirthday = ::replaceContactBirthday,
-                loadCalendarReminderStatuses = ::loadCalendarReminderStatuses,
-                updateCalendarBirthday = ::upsertCalendarBirthday,
-                savePhone = { phone -> TelegramCredentialsStore.savePhone(this, phone) },
-                isRemembered = { TelegramCredentialsStore.isRemembered(this) },
-                setRemembered = { value -> TelegramCredentialsStore.setRemembered(this, value) },
-                clearCredentials = { TelegramCredentialsStore.clear(this) }
-            )
-        }
-    }
-
-
-    private fun loadPhoneBirthdays(): List<Birthday> {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-
-        data class Candidate(
-            val contactId: Long,
-            val rawId: Long,
-            val rawVersion: Long,
-            val dataVersion: Long,
-            val isSuperPrimary: Boolean,
-            val isPrimary: Boolean,
-            val name: String,
-            val phone: String,
-            val date: LocalDate,
-            val yearKnown: Boolean
-        )
-
-        // Read every birthday event row from every synced account. Some OEM providers
-        // expose birthday rows with a non-standard TYPE but a recognizable label.
-        val rawVersions = mutableMapOf<Long, Long>()
-        contentResolver.query(
-            ContactsContract.RawContacts.CONTENT_URI,
-            arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.VERSION),
-            "${ContactsContract.RawContacts.DELETED}=0", null, null
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(ContactsContract.RawContacts._ID)
-            val versionCol = cursor.getColumnIndexOrThrow(ContactsContract.RawContacts.VERSION)
-            while (cursor.moveToNext()) rawVersions[cursor.getLong(idCol)] = cursor.getLong(versionCol)
-        }
-
-        data class BirthdayRow(val contactId: Long, val rawId: Long, val dataVersion: Long, val isSuperPrimary: Boolean, val isPrimary: Boolean, val rawValue: String, val type: Int, val label: String)
-        val birthdayRows = mutableListOf<BirthdayRow>()
-        contentResolver.query(
-            ContactsContract.Data.CONTENT_URI,
-            arrayOf(
-                ContactsContract.Data.CONTACT_ID,
-                ContactsContract.Data.RAW_CONTACT_ID,
-                ContactsContract.Data.DATA_VERSION,
-                ContactsContract.Data.IS_SUPER_PRIMARY,
-                ContactsContract.Data.IS_PRIMARY,
-                ContactsContract.CommonDataKinds.Event.START_DATE,
-                ContactsContract.CommonDataKinds.Event.TYPE,
-                ContactsContract.CommonDataKinds.Event.LABEL
-            ),
-            "${ContactsContract.Data.MIMETYPE}=?",
-            arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE),
-            null
-        )?.use { cursor ->
-            val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.CONTACT_ID)
-            val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.RAW_CONTACT_ID)
-            val versionCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.DATA_VERSION)
-            val superPrimaryCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.IS_SUPER_PRIMARY)
-            val primaryCol = cursor.getColumnIndexOrThrow(ContactsContract.Data.IS_PRIMARY)
-            val dateCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.START_DATE)
-            val typeCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.TYPE)
-            val labelCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Event.LABEL)
-            while (cursor.moveToNext()) {
-                val type = cursor.getInt(typeCol)
-                val label = cursor.getString(labelCol).orEmpty()
-                val labelKey = normalize(label)
-                val isBirthday = type == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ||
-                    labelKey in setOf("birthday", "деньрождения", "деньрожденья", "др")
-                if (!isBirthday) continue
-                val rawId = cursor.getLong(rawCol)
-                // Ignore event rows belonging to deleted raw contacts. Android providers
-                // can leave stale Data rows behind after an account/contact merge.
-                if (!rawVersions.containsKey(rawId)) continue
-                val rawValue = cursor.getString(dateCol).orEmpty()
-                if (parseBirthdayDate(rawValue) == null) continue
-                birthdayRows.add(BirthdayRow(
-                    cursor.getLong(contactCol), rawId, cursor.getLong(versionCol),
-                    cursor.getInt(superPrimaryCol) == 1, cursor.getInt(primaryCol) == 1, rawValue, type, label
-                ))
-            }
-        }
-
-        // Resolve names and phone numbers in bulk; per-row nested queries can be slow
-        // and can fail intermittently on large Samsung contact databases.
-        val contactIds = birthdayRows.map { it.contactId }.distinct()
-        val names = mutableMapOf<Long, String>()
-        if (contactIds.isNotEmpty()) {
-            contentResolver.query(
-                ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-                null, null, null
-            )?.use { cursor ->
-                while (cursor.moveToNext()) names[cursor.getLong(0)] = cursor.getString(1).orEmpty()
-            }
-        }
-        val phones = mutableMapOf<Long, String>()
-        if (contactIds.isNotEmpty()) {
-            contentResolver.query(
-                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
-                null,
-                null,
-                "${ContactsContract.CommonDataKinds.Phone.IS_PRIMARY} DESC"
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(0)
-                    if (phones[id].isNullOrBlank()) phones[id] = cursor.getString(1).orEmpty()
-                }
-            }
-        }
-
-        val candidates = birthdayRows.mapNotNull { row ->
-            val date = parseBirthdayDate(row.rawValue) ?: return@mapNotNull null
-            val name = names[row.contactId].orEmpty().ifBlank { "Контакт" }
-            Candidate(row.contactId, row.rawId, rawVersions[row.rawId] ?: 0L, row.dataVersion,
-                row.isSuperPrimary, row.isPrimary, name, phones[row.contactId].orEmpty(), date, !row.rawValue.trim().startsWith("--"))
-        }
-
-        // Merge linked active raw-contact rows only within the same aggregate contact.
-        // Deleted provider rows are excluded so stale birthdays cannot override current data.
-        // Never merge different people just because they share a phone number or name.
-        // First merge linked rows by aggregate contact, then merge duplicated
-        // Google/Samsung contact records by normalized mobile number. Phone is the
-        // primary identity; name is never used to merge different records.
-        val activePerContact = candidates.groupBy { it.contactId }.mapNotNull { (_, rows) ->
-            rows.maxWithOrNull(
-                compareBy<Candidate> { it.dataVersion }
-                    .thenBy { it.rawVersion }
-                    .thenBy { it.isSuperPrimary }
-                    .thenBy { it.isPrimary }
-                    .thenBy { it.rawId }
-            )
-        }
-        val choices = getSharedPreferences("people_sync_duplicate_birthday_choices", MODE_PRIVATE)
-        return activePerContact.groupBy { candidate ->
-            val digits = candidate.phone.filter { it.isDigit() }
-            if (digits.isNotBlank()) "phone:$digits" else "contact:${candidate.contactId}"
-        }.values.mapNotNull { rows ->
-            val preferred = rows.maxWithOrNull(
-                compareBy<Candidate> { it.dataVersion }
-                    .thenBy { it.rawVersion }
-                    .thenBy { it.isSuperPrimary }
-                    .thenBy { it.isPrimary }
-                    .thenBy { it.rawId }
-            ) ?: return@mapNotNull null
-            val dates = rows.map { it.date }.distinct().sorted()
-            val phoneKey = preferred.phone.filter { it.isDigit() }
-            val saved = if (phoneKey.isNotBlank()) choices.getString(phoneKey, null) else null
-            val savedDate = saved?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            val selectedDate = if (savedDate != null && dates.contains(savedDate)) savedDate else preferred.date
-            Birthday(
-                preferred.name,
-                selectedDate,
-                preferred.phone,
-                dates,
-                dates.size <= 1 || (savedDate != null && dates.contains(savedDate)),
-                rows.all { it.yearKnown }
-            )
-        }.sortedBy { if (it.dateChosen) nextBirthdayDate(it.date) else LocalDate.MAX }
-    }
-
-    private fun loadCalendarReminderStatuses(birthdays: List<Birthday>): Map<String, Boolean> {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyMap()
-        data class EventRow(val id: Long, val title: String, val description: String, val start: Long, val rule: String, val hasAlarm: Boolean)
-        val events = mutableListOf<EventRow>()
-        runCatching {
-            contentResolver.query(
-                CalendarContract.Events.CONTENT_URI,
-                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DESCRIPTION,
-                    CalendarContract.Events.DTSTART, CalendarContract.Events.RRULE, CalendarContract.Events.HAS_ALARM),
-                "${CalendarContract.Events.DELETED}=0", null, null
-            )?.use { cursor ->
-                while (cursor.moveToNext()) events.add(EventRow(
-                    cursor.getLong(0), cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty(),
-                    cursor.getLong(3), cursor.getString(4).orEmpty(), cursor.getInt(5) == 1
-                ))
-            }
-        }
-        val reminderEventIds = mutableSetOf<Long>()
-        runCatching {
-            contentResolver.query(CalendarContract.Reminders.CONTENT_URI,
-                arrayOf(CalendarContract.Reminders.EVENT_ID, CalendarContract.Reminders.METHOD), null, null, null)?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val method = cursor.getInt(1)
-                    if (method == CalendarContract.Reminders.METHOD_ALERT || method == CalendarContract.Reminders.METHOD_DEFAULT) reminderEventIds.add(cursor.getLong(0))
-                }
-            }
-        }
-        return birthdays.associate { birthday ->
-            val name = normalize(birthday.name)
-            val nameTokens = birthday.name.lowercase(Locale.ROOT)
-                .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-            // A contact can have several calendar entries (for example, an all-day
-            // birthday plus a timed reminder). Check ALL matching events; do not let
-            // an earlier no-alarm event hide a later event that already has an alert.
-            val hasReminder = events.any { event ->
-                val title = normalize(event.title)
-                val ownMarker = event.description.startsWith("PeopleSync:$name:")
-                val titleTokens = event.title.lowercase(Locale.ROOT)
-                    .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-                val shared = nameTokens.intersect(titleTokens).size
-                val titleMatch = title == name || title == normalize("День рождения: ${birthday.name}") ||
-                    (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) &&
-                        shared.toDouble() / nameTokens.size >= 0.6)
-                val eventDate = runCatching {
-                    java.time.Instant.ofEpochMilli(event.start).atZone(ZoneId.systemDefault()).toLocalDate()
-                }.getOrNull()
-                val dateMatch = eventDate != null &&
-                    eventDate.monthValue == birthday.date.monthValue &&
-                    eventDate.dayOfMonth == birthday.date.dayOfMonth
-                val isYearly = event.rule.split(";").any { it.equals("FREQ=YEARLY", ignoreCase = true) }
-                val hasAlert = event.hasAlarm || reminderEventIds.contains(event.id)
-                (ownMarker || titleMatch) && dateMatch && isYearly && hasAlert
-            }
-            birthdayIdentity(birthday) to hasReminder
-        }
-    }
-
-    private fun hasPermissions(requireCalendar: Boolean): Boolean {
-        val permissions = mutableListOf(Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS)
-        if (requireCalendar) {
-            permissions.add(Manifest.permission.READ_CALENDAR)
-            permissions.add(Manifest.permission.WRITE_CALENDAR)
-        }
-        return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
-    }
-
-    private fun syncBirthdays(entries: List<Birthday>, createCalendar: Boolean, progress: (Int) -> Unit = {}): String {
-        var contactsAdded = 0
-        var contactsSkipped = 0
-        var eventsAdded = 0
-        var eventsSkipped = 0
-        var contactsNotFound = 0
-        entries.forEachIndexed { index, birthday ->
-            progress(((index + 1) * 100 / entries.size.coerceAtLeast(1)).coerceIn(1, 100))
-            val rawId = findUniqueRawContact(birthday)
-            if (rawId == null) {
-                contactsNotFound++
-            } else {
-                if (saveContactBirthday(rawId, birthday)) contactsAdded++ else contactsSkipped++
-                if (createCalendar) {
-                    if (saveCalendarBirthday(birthday)) eventsAdded++ else eventsSkipped++
-                }
-            }
-        }
-        return "Контакты: добавлено $contactsAdded, пропущено $contactsSkipped. Не найдено однозначного совпадения: $contactsNotFound. Календарь: создано $eventsAdded, пропущено $eventsSkipped."
-    }
-
-    private fun findUniqueRawContact(birthday: Birthday): Long? {
-        // Match the aggregated Android contact first. A single person may have
-        // several RAW_CONTACTS rows (Google, device, SIM, messenger accounts);
-        // counting those rows as separate people incorrectly rejects valid matches.
-        val contactIds = linkedSetOf<Long>()
-        if (birthday.phone.isNotBlank()) {
-            val targetPhone = normalizePhone(birthday.phone)
-            if (targetPhone.isNotBlank()) {
-                contentResolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    arrayOf(
-                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-                        ContactsContract.CommonDataKinds.Phone.NUMBER
-                    ),
-                    null, null, null
-                )?.use { cursor ->
-                    val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
-                    val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    while (cursor.moveToNext()) {
-                        if (normalizePhone(cursor.getString(phoneCol).orEmpty()) == targetPhone) {
-                            contactIds.add(cursor.getLong(contactCol))
-                        }
-                    }
-                }
-            }
-        } else {
-            contentResolver.query(
-                ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-                null, null, null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)
-                while (cursor.moveToNext()) {
-                    if (normalize(cursor.getString(nameCol).orEmpty()) == normalize(birthday.name)) {
-                        contactIds.add(cursor.getLong(idCol))
-                    }
-                }
-            }
-        }
-
-        // Names are only a fallback when there is no phone number. Never guess
-        // between two aggregated contacts sharing the same normalized phone/name.
-        if (contactIds.size != 1) return null
-        val contactId = contactIds.first()
-        data class WritableRaw(val id: Long, val local: Boolean)
-        val writable = mutableListOf<WritableRaw>()
-        contentResolver.query(
-            ContactsContract.RawContacts.CONTENT_URI,
-            arrayOf(
-                ContactsContract.RawContacts._ID,
-                ContactsContract.RawContacts.ACCOUNT_TYPE
-            ),
-            "${ContactsContract.RawContacts.CONTACT_ID}=? AND ${ContactsContract.RawContacts.DELETED}=0",
-            arrayOf(contactId.toString()),
-            null
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val accountType = if (cursor.isNull(1)) "" else cursor.getString(1).orEmpty()
-                writable.add(WritableRaw(cursor.getLong(0), accountType.isBlank()))
-            }
-        }
-        // Prefer a device-local raw contact; otherwise try the first account row.
-        // Provider write failures are handled by saveContactBirthday().
-        return writable.sortedByDescending { it.local }.firstOrNull()?.id
-    }
-
-    private fun normalizePhone(value: String): String = try {
-        val util = com.google.i18n.phonenumbers.PhoneNumberUtil.getInstance()
-        val number = util.parse(value, Locale.getDefault().country.ifBlank { "RU" })
-        if (util.isValidNumber(number)) util.format(number, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164) else ""
-    } catch (_: Exception) { "" }
-
-    private fun replaceContactBirthday(birthday: Birthday): Boolean {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
-        val rawId = findUniqueRawContact(birthday) ?: return false
-        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
-        val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
-            ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
-        val values = ContentValues().apply {
-            put(ContactsContract.CommonDataKinds.Event.START_DATE,
-                String.format(Locale.US, "--%02d-%02d", birthday.date.monthValue, birthday.date.dayOfMonth))
-        }
-        val updated = contentResolver.update(ContactsContract.Data.CONTENT_URI, values, selection, args)
-        return updated > 0 || saveContactBirthday(rawId, birthday)
-    }
-
-    private fun saveContactBirthday(rawId: Long, birthday: Birthday): Boolean {
-        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
-        val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
-            ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
-        contentResolver.query(ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.Data._ID), selection, args, null)?.use {
-            if (it.moveToFirst()) return false
-        }
-        val values = ContentValues().apply {
-            put(ContactsContract.Data.RAW_CONTACT_ID, rawId)
-            put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE)
-            put(ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY)
-            put(ContactsContract.CommonDataKinds.Event.START_DATE,
-                String.format(Locale.US, "--%02d-%02d", birthday.date.monthValue, birthday.date.dayOfMonth))
-        }
-        return contentResolver.insert(ContactsContract.Data.CONTENT_URI, values) != null
-    }
-
-    private fun saveCalendarBirthday(birthday: Birthday): Boolean = upsertCalendarBirthday(birthday)
-
-    private fun upsertCalendarBirthday(birthday: Birthday): Boolean {
-        return runCatching {
-            val nameKey = normalize(birthday.name)
-            val nameTokens = birthday.name.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-            // Reuse only an annual birthday event. A one-time calendar entry must
-            // not be mistaken for a recurring birthday reminder or modified silently.
-            data class ExistingEvent(val id: Long, val rule: String, val hasAlarm: Boolean)
-            var annualEvent: ExistingEvent? = null
-            contentResolver.query(CalendarContract.Events.CONTENT_URI,
-                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DESCRIPTION,
-                    CalendarContract.Events.DTSTART, CalendarContract.Events.RRULE, CalendarContract.Events.HAS_ALARM),
-                "${CalendarContract.Events.DELETED}=0", null, null)?.use { cursor ->
-                while (cursor.moveToNext() && annualEvent == null) {
-                    val titleRaw = cursor.getString(1).orEmpty()
-                    val title = normalize(titleRaw)
-                    val description = cursor.getString(2).orEmpty()
-                    val eventStart = cursor.getLong(3)
-                    val rule = cursor.getString(4).orEmpty()
-                    val eventDate = runCatching { java.time.Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate() }.getOrNull()
-                    val titleTokens = titleRaw.lowercase(Locale.ROOT).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
-                    val shared = nameTokens.intersect(titleTokens.toSet()).size
-                    val samePerson = description.startsWith("PeopleSync:$nameKey:") ||
-                        title == nameKey || title == normalize("День рождения: ${birthday.name}") ||
-                        (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) && shared.toDouble() / nameTokens.size >= 0.6)
-                    val sameDate = eventDate != null &&
-                        eventDate.monthValue == birthday.date.monthValue &&
-                        eventDate.dayOfMonth == birthday.date.dayOfMonth
-                    val isYearly = rule.split(";").any { it.equals("FREQ=YEARLY", ignoreCase = true) }
-                    if (samePerson && sameDate && isYearly) {
-                        annualEvent = ExistingEvent(cursor.getLong(0), rule, cursor.getInt(5) == 1)
-                    }
-                }
-            }
-            if (annualEvent != null) {
-                val found = annualEvent!!
-                val hasReminderRow = contentResolver.query(CalendarContract.Reminders.CONTENT_URI,
-                    arrayOf(CalendarContract.Reminders._ID, CalendarContract.Reminders.METHOD),
-                    "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(found.id.toString()), null)?.use { cursor ->
-                    var hasAlert = false
-                    while (cursor.moveToNext()) {
-                        val method = cursor.getInt(1)
-                        if (method == CalendarContract.Reminders.METHOD_ALERT || method == CalendarContract.Reminders.METHOD_DEFAULT) hasAlert = true
-                    }
-                    hasAlert
-                } ?: false
-                if (found.hasAlarm || hasReminderRow) return@runCatching true
-                // The annual event exists; add an alert without changing its recurrence.
-                val reminderUri = contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
-                    put(CalendarContract.Reminders.EVENT_ID, found.id)
-                    put(CalendarContract.Reminders.MINUTES, 0)
-                    put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-                })
-                return@runCatching reminderUri != null
-            }
-            // No annual reminder exists. Preserve any one-time event and create a
-            // separate yearly People Sync reminder instead of changing the user's event.
-            val calendars = contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID),
-                "${CalendarContract.Calendars.VISIBLE}=1 AND ${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=?",
-                arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()), null) ?: return@runCatching false
-            val calendarId = calendars.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return@runCatching false
-            val marker = "PeopleSync:" + nameKey + ":" + if (birthday.phone.isNotBlank()) birthday.phone.filter { it.isDigit() } else "contact"
-            var date = LocalDate.of(LocalDate.now().year, birthday.date.monthValue, birthday.date.dayOfMonth)
-            if (date.isBefore(LocalDate.now())) date = date.plusYears(1)
-            val zone = ZoneId.systemDefault()
-            val values = ContentValues().apply {
-                put(CalendarContract.Events.CALENDAR_ID, calendarId)
-                put(CalendarContract.Events.TITLE, "День рождения: ${birthday.name}")
-                put(CalendarContract.Events.DESCRIPTION, marker)
-                put(CalendarContract.Events.DTSTART, date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli())
-                put(CalendarContract.Events.DTEND, date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli())
-                put(CalendarContract.Events.ALL_DAY, 0)
-                put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
-                put(CalendarContract.Events.RRULE, "FREQ=YEARLY")
-                put(CalendarContract.Events.HAS_ALARM, 1)
-            }
-            val uri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return@runCatching false
-            val eventId = uri.lastPathSegment?.toLongOrNull() ?: return@runCatching false
-            val reminderUri = contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
-                put(CalendarContract.Reminders.EVENT_ID, eventId)
-                put(CalendarContract.Reminders.MINUTES, 0)
-                put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-            })
-            reminderUri != null
-        }.getOrDefault(false)
-    }
-
-}
-
-private fun cancelCalendarBirthdayReminder(contentResolver: android.content.ContentResolver, birthday: Birthday): Boolean {
-        return runCatching {
-            val nameKey = normalize(birthday.name)
-            val nameTokens = birthday.name.lowercase(Locale.ROOT)
-                .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-            data class Match(val id: Long, val description: String)
-            val matches = mutableListOf<Match>()
-            contentResolver.query(
-                CalendarContract.Events.CONTENT_URI,
-                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE,
-                    CalendarContract.Events.DESCRIPTION, CalendarContract.Events.DTSTART,
-                    CalendarContract.Events.RRULE),
-                "${CalendarContract.Events.DELETED}=0", null, null
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val titleRaw = cursor.getString(1).orEmpty()
-                    val title = normalize(titleRaw)
-                    val description = cursor.getString(2).orEmpty()
-                    val eventStart = cursor.getLong(3)
-                    val rule = cursor.getString(4).orEmpty()
-                    val eventDate = runCatching {
-                        java.time.Instant.ofEpochMilli(eventStart).atZone(ZoneId.systemDefault()).toLocalDate()
-                    }.getOrNull()
-                    val titleTokens = titleRaw.lowercase(Locale.ROOT)
-                        .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
-                    val shared = nameTokens.intersect(titleTokens).size
-                    val samePerson = description.startsWith("PeopleSync:$nameKey:") ||
-                        title == nameKey || title == normalize("День рождения: ${birthday.name}") ||
-                        (nameTokens.isNotEmpty() && shared >= minOf(2, nameTokens.size) &&
-                            shared.toDouble() / nameTokens.size >= 0.6)
-                    val sameDate = eventDate != null &&
-                        eventDate.monthValue == birthday.date.monthValue &&
-                        eventDate.dayOfMonth == birthday.date.dayOfMonth
-                    val yearly = rule.split(";").any { it.equals("FREQ=YEARLY", ignoreCase = true) }
-                    if (samePerson && sameDate && yearly) matches.add(Match(cursor.getLong(0), description))
-                }
-            }
-            if (matches.isEmpty()) return@runCatching false
-            var changed = false
-            matches.forEach { event ->
-                if (event.description.startsWith("PeopleSync:$nameKey:")) {
-                    if (contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id), null, null) > 0) changed = true
-                } else {
-                    val deleted = contentResolver.delete(
-                        CalendarContract.Reminders.CONTENT_URI,
-                        "${CalendarContract.Reminders.EVENT_ID}=?",
-                        arrayOf(event.id.toString())
-                    )
-                    contentResolver.update(
-                        ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id),
-                        ContentValues().apply { put(CalendarContract.Events.HAS_ALARM, 0) },
-                        null, null
-                    )
-                    if (deleted > 0) changed = true
-                }
-            }
-            changed
-        }.getOrDefault(false)
-    }
-
-/**
- * Reads common birthday representations from Android contacts and imported sources.
- * Ambiguous numeric dates follow the device locale (for example, 3/11 is 3 November
- * in day-first locales and March 11 in month-first locales).
- */
-private fun parseBirthdayDate(rawValue: String): LocalDate? {
-    val raw = rawValue.trim()
-    if (raw.isEmpty()) return null
-
-    fun valid(month: Int, day: Int): LocalDate? =
-        try { LocalDate.of(2000, month, day) } catch (_: Exception) { null }
-
-    // Android's canonical birthday format: --MM-DD; ISO full date: YYYY-MM-DD.
-    Regex("^--?(\\d{1,2})-(\\d{1,2})$").matchEntire(raw)?.let {
-        return valid(it.groupValues[1].toInt(), it.groupValues[2].toInt())
-    }
-    Regex("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})$").matchEntire(raw)?.let {
-        return valid(it.groupValues[2].toInt(), it.groupValues[3].toInt())
-    }
-
-    val locale = Locale.getDefault()
-    val country = locale.country.uppercase(Locale.ROOT)
-    val monthFirst = country in setOf("US", "PH", "BZ", "FM", "PW")
-    val firstIsDay = !monthFirst
-
-    // Numeric dates: 3/11, 03.11, 11-03-1990, 1990/11/03, etc.
-    val numeric = Regex("^(\\d{1,4})[./\\-](\\d{1,2})(?:[./\\-](\\d{1,4}))?$").matchEntire(raw)
-    if (numeric != null) {
-        val a = numeric.groupValues[1].toIntOrNull() ?: return null
-        val b = numeric.groupValues[2].toIntOrNull() ?: return null
-        val c = numeric.groupValues[3].toIntOrNull()
-        if (a >= 1000) return valid(b, c ?: return null)
-        if (c != null) return if (firstIsDay) valid(b, a) else valid(a, b)
-        return if (firstIsDay) valid(b, a) else valid(a, b)
-    }
-
-    // Month names in the device language, Russian, and English.
-    val textLocales = listOf(locale, Locale("ru"), Locale.ENGLISH).distinct()
-    val patterns = listOf("d MMMM", "d MMMM yyyy", "d MMM", "d MMM yyyy", "MMMM d", "MMMM d yyyy", "MMM d", "MMM d yyyy")
-    for (textLocale in textLocales) {
-        for (pattern in patterns) {
-            try {
-                val formatter = DateTimeFormatter.ofPattern(pattern, textLocale)
-                    .withResolverStyle(java.time.format.ResolverStyle.SMART)
-                val parsed = if (!pattern.contains("yyyy")) {
-                    java.time.format.DateTimeFormatterBuilder()
-                        .parseCaseInsensitive()
-                        .appendPattern(pattern)
-                        .parseDefaulting(java.time.temporal.ChronoField.YEAR, 2000)
-                        .toFormatter(textLocale)
-                        .withResolverStyle(java.time.format.ResolverStyle.SMART)
-                        .parse(raw, LocalDate::from)
-                } else {
-                    LocalDate.parse(raw, formatter)
-                }
-                return valid(parsed.monthValue, parsed.dayOfMonth)
-            } catch (_: Exception) { /* try the next supported representation */ }
-        }
-    }
-    return null
-}
-
-private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
-@Composable
-private fun PeopleSyncScreen(
-    sync: (List<Birthday>, Boolean, (Int) -> Unit) -> String,
-    hasPermissions: (Boolean) -> Boolean,
-    loadPhone: () -> String,
-    loadPhoneBirthdays: () -> List<Birthday>,
-    updateContactBirthday: (Birthday) -> Boolean,
-    loadCalendarReminderStatuses: (List<Birthday>) -> Map<String, Boolean>,
-    updateCalendarBirthday: (Birthday) -> Boolean,
-    savePhone: (String) -> Boolean,
-    isRemembered: () -> Boolean,
-    setRemembered: (Boolean) -> Unit,
-    clearCredentials: () -> Unit
-) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val uiPrefs = remember { context.getSharedPreferences("people_sync_ui", android.content.Context.MODE_PRIVATE) }
-    var displayName by remember { mutableStateOf(uiPrefs.getString("display_name", "").orEmpty()) }
-    var introStage by remember { mutableStateOf(if (displayName.isBlank()) "splash" else "greeting") }
-    var nameDraft by remember { mutableStateOf("") }
-    val ballY = remember { Animatable(-0.30f) }
-    LaunchedEffect(introStage) {
-        when (introStage) {
-            "splash" -> {
-                // Keep the vector logo fully opaque and static for crisp edges.
-                // Only the orange accent dot retains its gentle entrance motion.
-                ballY.snapTo(-0.30f)
-                ballY.animateTo(
-                    0.252f,
-                    animationSpec = keyframes {
-                        durationMillis = 2750
-                        -0.30f at 0 using FastOutSlowInEasing
-                        0.252f at 900 using FastOutSlowInEasing
-                        0.055f at 1320 using FastOutSlowInEasing
-                        0.252f at 1680 using FastOutSlowInEasing
-                        0.165f at 1900 using FastOutSlowInEasing
-                        0.252f at 2140 using FastOutSlowInEasing
-                        0.218f at 2290 using FastOutSlowInEasing
-                        0.252f at 2460 using FastOutSlowInEasing
-                        0.252f at 2750
-                    }
-                )
-                kotlinx.coroutines.delay(500)
-                // Play the lightly accelerated incoming-message sound during the splash transition.
-                runCatching {
-                    android.media.MediaPlayer.create(context, R.raw.transition_sms)?.apply {
-                        setOnCompletionListener { player -> player.release() }
-                        start()
-                    }
-                }
-                introStage = "name"
-            }
-            "greeting" -> {
-                kotlinx.coroutines.delay(1900)
-                introStage = "app"
-            }
-        }
-    }
-
-    if (introStage != "app") {
-        val darkIntro = Color(0xFF081426)
-        Surface(modifier = Modifier.fillMaxSize(), color = darkIntro) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(28.dp),
-                contentAlignment = androidx.compose.ui.Alignment.Center
-            ) {
-                AnimatedContent(
-                    targetState = introStage,
-                    transitionSpec = {
-                        (slideInHorizontally(
-                            initialOffsetX = { fullWidth -> fullWidth },
-                            animationSpec = tween(650, easing = FastOutSlowInEasing)
-                        ) + fadeIn(animationSpec = tween(500))) togetherWith
-                            (slideOutHorizontally(
-                                targetOffsetX = { fullWidth -> -fullWidth / 3 },
-                                animationSpec = tween(650, easing = FastOutSlowInEasing)
-                            ) + fadeOut(animationSpec = tween(400)))
-                    },
-                    label = "intro-screen-transition"
-                ) { stage ->
-                when (stage) {
-                    "splash" -> {
-                        BoxWithConstraints(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = androidx.compose.ui.Alignment.Center
-                        ) {
-                            val logoWidth = maxWidth * 0.58f
-                            Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                Box(
-                                    modifier = Modifier.width(logoWidth).aspectRatio(876f / 408f),
-                                    contentAlignment = androidx.compose.ui.Alignment.TopStart
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.hooli_logo_no_dot),
-                                        contentDescription = "Hooli",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Fit
-                                    )
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val x = size.width * 0.889f
-                                        val y = size.height * ballY.value.coerceIn(-0.32f, 0.252f)
-                                        drawCircle(
-                                            color = Color(0xFFF05B00),
-                                            radius = size.minDimension * (33f / 408f),
-                                            center = Offset(x, y)
-                                        )
-                                    }
-                                }
-                                // The H starts 65/876 into the logo artwork. Align the P in People
-                                // to that exact vertical, then center the tagline under People Sync.
-                                Column(
-                                    modifier = Modifier.offset(x = logoWidth * (65f / 876f)),
-                                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
-                                ) {
-                                    Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 28.dp))
-                                    Text("Важные события рядом", color = Color(0xFFB7C7DF), fontSize = 13.sp, letterSpacing = 0.2.sp, modifier = Modifier.padding(top = 7.dp))
-                                }
-                            }
-                        }
-                    }
-                    "name" -> {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().offset(y = (-52).dp),
-                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(30.dp))
-                            Text(
-                                "Как удобно к вам обращаться?",
-                                color = Color(0xFFDCE7F8),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = nameDraft,
-                                onValueChange = { nameDraft = it.take(40) },
-                                singleLine = true,
-                                placeholder = { Text("Ваше имя") },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color.White,
-                                    unfocusedTextColor = Color.White,
-                                    focusedBorderColor = Color(0xFF79A9FF),
-                                    unfocusedBorderColor = Color(0xFF536985),
-                                    focusedLabelColor = Color(0xFFB7C7DF),
-                                    cursorColor = Color(0xFFF05B00)
-                                )
-                            )
-                            Spacer(Modifier.height(18.dp))
-                            Button(
-                                onClick = {
-                                    val clean = nameDraft.trim()
-                                    if (clean.isNotBlank()) {
-                                        displayName = clean
-                                        uiPrefs.edit().putString("display_name", clean).apply()
-                                        introStage = "app"
-                                    }
-                                },
-                                enabled = nameDraft.isNotBlank(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF3478D4),
-                                    contentColor = Color.White,
-                                    disabledContainerColor = Color(0xFF31527E),
-                                    disabledContentColor = Color(0xFFEAF2FF)
-                                ),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp, pressedElevation = 1.dp, disabledElevation = 0.dp),
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier.fillMaxWidth().height(54.dp)
-                            ) {
-                                Text("Продолжить", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.3.sp)
-                            }
-                        }
-                    }
-                    "greeting" -> {
-                        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                            Text("People Sync", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(28.dp))
-                            Text("Добро пожаловать,", color = Color(0xFFB7C7DF), fontSize = 20.sp)
-                            Text(displayName, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                }
-            }
-        }
-        return
-    }
+    var darkTheme b
 
     val licensePrefs = remember { context.getSharedPreferences("people_sync_license", android.content.Context.MODE_PRIVATE) }
     // Each app release requires a fresh Premium key entry; an update must not silently bypass the access screen.
@@ -873,7 +12,115 @@ private fun PeopleSyncScreen(
     var licenseInput by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var licenseError by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
 
-    var darkTheme by remember { mutableStateOf(uiPrefs.getBoolean("dark_theme", false)) }
+    if (!premiumActivated) {
+        MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale, surface = Color.White)) {
+            Surface(modifier = Modifier.fillMaxSize(), color = Pale) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 32.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text("People Sync", color = Navy, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("Важные события рядом", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
+                    Spacer(Modifier.height(34.dp))
+                    if (!licenseScreen) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text("Бесплатная версия", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text("С рекламой", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                                Spacer(Modifier.height(14.dp))
+                                OutlinedButton(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                    Text("Скоро")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text("PREMIUM", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Полный доступ", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+                                Text("Без рекламы · По персональному ключу", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                Spacer(Modifier.height(14.dp))
+                                Button(onClick = {
+                                    licenseError = ""
+                                    licenseScreen = true
+                                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                    Text("Активировать Premium")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text("Выберите способ доступа", color = Muted, fontSize = 11.sp)
+                    } else {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text("Активация Premium", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(12.dp))
+                                Text("Введите персональный ключ доступа.", color = Muted, fontSize = 14.sp)
+                                Spacer(Modifier.height(16.dp))
+                                OutlinedTextField(
+                                    value = licenseInput,
+                                    onValueChange = { licenseInput = it.uppercase(Locale.ROOT); licenseError = "" },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+                                    placeholder = { Text("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                if (licenseError.isNotBlank()) {
+                                    Text(licenseError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                }
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
+                                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                            .digest(normalized.toByteArray(Charsets.UTF_8))
+                                            .joinToString("") { "%02x".format(it) }
+                                        if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
+                                            licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
+                                            premiumActivated = true
+                                            licenseScreen = false
+                                            licenseInput = ""
+                                        } else {
+                                            licenseError = "Ключ не распознан. Проверьте ввод."
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("Активировать") }
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("Назад") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+y remember { mutableStateOf(uiPrefs.getBoolean("dark_theme", false)) }
     val uiNavy = if (darkTheme) Color(0xFFE7EEFF) else Navy
     val uiBlue = if (darkTheme) Color(0xFF79A9FF) else Blue
     val uiMuted = if (darkTheme) Color(0xFFB2BED2) else Muted
@@ -1157,114 +404,6 @@ private fun PeopleSyncScreen(
         }
     }
 
-    if (!premiumActivated) {
-        MaterialTheme(colorScheme = lightColorScheme(primary = Blue, background = Pale, surface = Color.White)) {
-            Surface(modifier = Modifier.fillMaxSize(), color = Pale) {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 32.dp),
-                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text("People Sync", color = Navy, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Важные события рядом", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
-                    Spacer(Modifier.height(34.dp))
-                    if (!licenseScreen) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                Text("Бесплатная версия", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                Text("С рекламой", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                                Spacer(Modifier.height(14.dp))
-                                OutlinedButton(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                    Text("Скоро")
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                Text("PREMIUM", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text("Полный доступ", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-                                Text("Без рекламы · По персональному ключу", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                                Spacer(Modifier.height(14.dp))
-                                Button(onClick = {
-                                    licenseError = ""
-                                    licenseScreen = true
-                                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                    Text("Активировать Premium")
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Text("Выберите способ доступа", color = Muted, fontSize = 11.sp)
-                    } else {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                Text("Активация Premium", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(12.dp))
-                                Text("Введите персональный ключ доступа.", color = Muted, fontSize = 14.sp)
-                                Spacer(Modifier.height(16.dp))
-                                OutlinedTextField(
-                                    value = licenseInput,
-                                    onValueChange = { licenseInput = it.uppercase(Locale.ROOT); licenseError = "" },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true,
-                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-                                    placeholder = { Text("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", maxLines = 1, softWrap = false, fontSize = 11.sp) },
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                if (licenseError.isNotBlank()) {
-                                    Text(licenseError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-                                }
-                                Spacer(Modifier.height(16.dp))
-                                Button(
-                                    onClick = {
-                                        val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
-                                        val digest = java.security.MessageDigest.getInstance("SHA-256")
-                                            .digest(normalized.toByteArray(Charsets.UTF_8))
-                                            .joinToString("") { "%02x".format(it) }
-                                        if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
-                                            licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
-                                            premiumActivated = true
-                                            licenseScreen = false
-                                            licenseInput = ""
-                                        } else {
-                                            licenseError = "Ключ не распознан. Проверьте ввод."
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) { Text("Активировать") }
-                                Spacer(Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) { Text("Назад") }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        return
-    }
 
     MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy) else lightColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy)) {
         Scaffold(containerColor = uiBackground, bottomBar = {
