@@ -1173,6 +1173,24 @@ private fun PeopleSyncScreen(
             if (requestedBirthdays == phoneBirthdays) calendarReminderStatuses = result
         }
     }
+
+    val calendarRefreshRunning = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    fun refreshCalendarReminderStatuses() {
+        if (!hasReadCalendarPermission || !calendarRefreshRunning.compareAndSet(false, true)) return
+        val requestedBirthdays = phoneBirthdays
+        Thread({
+            try {
+                val result = loadCalendarReminderStatuses(requestedBirthdays)
+                mainHandler.post {
+                    if (requestedBirthdays == phoneBirthdays) calendarReminderStatuses = result
+                    calendarRefreshRunning.set(false)
+                }
+            } catch (error: Throwable) {
+                android.util.Log.e("PeopleSync", "Calendar reminder refresh failed", error)
+                mainHandler.post { calendarRefreshRunning.set(false) }
+            }
+        }, "PeopleSync-calendar-refresh").start()
+    }
     // Build the Telegram-vs-phonebook comparison away from the UI thread.
     fun updateTelegramBirthdayDifferences(found: List<Birthday>) {
         Thread({
@@ -1252,7 +1270,7 @@ private fun PeopleSyncScreen(
         hasReadContactsPermission = granted &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         if (hasReadContactsPermission) {
-            phoneBirthdays = loadPhoneBirthdays()
+            refreshBirthdaysAndDetectChanges()
             status = "Доступ к телефонной книге разрешён."
         } else {
             status = "Доступ к контактам не предоставлен. Его можно разрешить в настройках приложения."
@@ -1272,7 +1290,7 @@ private fun PeopleSyncScreen(
                         pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
                         calendarPendingPrefs.edit().putString("items", array.toString()).apply()
                     }
-                    if (success) calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                    if (success) refreshCalendarReminderStatuses()
                     Toast.makeText(context, if (success) "Напоминание добавлено или обновлено." else "Не удалось добавить напоминание.", Toast.LENGTH_LONG).show()
                 }
                 selectedCalendarUpdate = null
@@ -1282,7 +1300,7 @@ private fun PeopleSyncScreen(
                 calendarBulkOfferResolved = true
                 calendarBulkOfferPrefs.edit().putBoolean("resolved", true).apply()
                 calendarOfferVisible = false
-                calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                refreshCalendarReminderStatuses()
             }
         } else {
             calendarUpdatePermissionPending = false
@@ -1739,7 +1757,7 @@ private fun PeopleSyncScreen(
         mainHandler.post {
             importing = false; importProgress = 100; birthdaysImported = true
             calendarOfferVisible = !calendarBulkOfferResolved && pendingBirthdays.isNotEmpty()
-            phoneBirthdays = loadPhoneBirthdays()
+            refreshBirthdaysAndDetectChanges()
             importResult = resultText; report = "Перенос завершён. " + resultText
         }
     }.start()
@@ -1798,7 +1816,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     calendarBulkOfferResolved = true
                                     calendarBulkOfferPrefs.edit().putBoolean("resolved", true).apply()
                                     calendarOfferVisible = false
-                                    calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                                    refreshCalendarReminderStatuses()
                                 } else {
                                     calendarPermissionLauncher.launch(permissions)
                                 }
@@ -1899,7 +1917,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             hasReadCalendarPermission =
                                                 ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
                                             if (hasReadCalendarPermission) {
-                                                calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                                                refreshCalendarReminderStatuses()
                                             } else {
                                                 calendarReminderStatuses = emptyMap()
                                             }
@@ -2126,7 +2144,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                         val telegramBirthday = Birthday(person.name, telegramDate, person.phone)
                                                         val success = updateContactBirthday(telegramBirthday)
                                                         if (success) {
-                                                            phoneBirthdays = loadPhoneBirthdays()
+                                                            refreshBirthdaysAndDetectChanges()
                                                             telegramBirthdayDates = telegramBirthdayDates - personKey
                                                             acceptedTelegramDates = acceptedTelegramDates - personKey
                                                             telegramDecisionPrefs.edit().remove(personKey).apply()
@@ -2142,7 +2160,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                     onClick = {
                                                         acceptedTelegramDates = acceptedTelegramDates + (personKey to telegramDate)
                                                         telegramDecisionPrefs.edit().putString(personKey, telegramDate.toString()).apply()
-                                                        phoneBirthdays = loadPhoneBirthdays()
+                                                        refreshBirthdaysAndDetectChanges()
                                                         telegramBirthdayDates = telegramBirthdayDates - personKey
                                                     },
                                                     modifier = Modifier.fillMaxWidth(),
@@ -2178,7 +2196,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                         val array = JSONArray()
                                                         pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
                                                         calendarPendingPrefs.edit().putString("items", array.toString()).apply()
-                                                        calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                                                        refreshCalendarReminderStatuses()
                                                     }
                                                     Toast.makeText(context, if (success) "Напоминание добавлено или обновлено." else "Не удалось добавить напоминание.", Toast.LENGTH_LONG).show()
                                                     selectedCalendarUpdate = null
@@ -2211,7 +2229,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
                                     val success = cancelCalendarBirthdayReminder(context.contentResolver, birthdayToCancel)
                                     if (success) {
-                                        calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+                                        refreshCalendarReminderStatuses()
                                         Toast.makeText(context, "Напоминание отменено.", Toast.LENGTH_LONG).show()
                                     } else {
                                         Toast.makeText(context, "Не удалось отменить напоминание.", Toast.LENGTH_LONG).show()
@@ -2246,7 +2264,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     mainHandler.post {
                                         correctingBirthday = false
                                         if (success) {
-                                            phoneBirthdays = loadPhoneBirthdays()
+                                            refreshBirthdaysAndDetectChanges()
                                             Toast.makeText(context, "Дата рождения исправлена.", Toast.LENGTH_LONG).show()
                                         } else {
                                             Toast.makeText(context, "Не удалось изменить дату. Проверь разрешение на контакты и совпадение номера.", Toast.LENGTH_LONG).show()
