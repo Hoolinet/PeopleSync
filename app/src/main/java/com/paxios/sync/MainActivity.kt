@@ -1173,6 +1173,20 @@ private fun PeopleSyncScreen(
             if (requestedBirthdays == phoneBirthdays) calendarReminderStatuses = result
         }
     }
+    // Build the Telegram-vs-phonebook comparison away from the UI thread.
+    fun updateTelegramBirthdayDifferences(found: List<Birthday>) {
+        Thread({
+            val currentPhoneDates = loadPhoneBirthdays().associateBy { birthdayIdentity(it) }
+            val differences = found.mapNotNull { telegramItem ->
+                val phoneItem = currentPhoneDates[birthdayIdentity(telegramItem)] ?: return@mapNotNull null
+                if (phoneItem.date.monthValue != telegramItem.date.monthValue || phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth) {
+                    birthdayIdentity(phoneItem) to telegramItem.date
+                } else null
+            }.toMap()
+            mainHandler.post { telegramBirthdayDates = differences }
+        }, "PeopleSync-birthday-compare").start()
+    }
+
     // Do not initialize TDLib during Activity startup. Its native library can
     // terminate the process on some devices when restoring a saved session.
     // The saved phone remains in the field; the user starts Telegram explicitly.
@@ -1196,11 +1210,7 @@ private fun PeopleSyncScreen(
                 }
                 status = message
                 pendingBirthdays = found
-                val currentPhoneDates = loadPhoneBirthdays().associateBy { birthdayIdentity(it) }
-                telegramBirthdayDates = found.mapNotNull { telegramItem ->
-                    val phoneItem = currentPhoneDates[birthdayIdentity(telegramItem)] ?: return@mapNotNull null
-                    if (phoneItem.date.monthValue != telegramItem.date.monthValue || phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth) birthdayIdentity(phoneItem) to telegramItem.date else null
-                }.toMap()
+                updateTelegramBirthdayDifferences(found)
                 birthdaysImported = false
                 calendarOfferVisible = false
                 report = if (found.isEmpty()) "Найдено дат рождения: 0." else "Найдено дат рождения: ${found.size}. Нажмите кнопку переноса в телефонную книгу."
@@ -1223,11 +1233,7 @@ private fun PeopleSyncScreen(
                 }
                 scanProgressText = "Пауза: можно перенести найденные даты или продолжить."
                 pendingBirthdays = found
-                val currentPhoneDates = loadPhoneBirthdays().associateBy { birthdayIdentity(it) }
-                telegramBirthdayDates = found.mapNotNull { telegramItem ->
-                    val phoneItem = currentPhoneDates[birthdayIdentity(telegramItem)] ?: return@mapNotNull null
-                    if (phoneItem.date.monthValue != telegramItem.date.monthValue || phoneItem.date.dayOfMonth != telegramItem.date.dayOfMonth) birthdayIdentity(phoneItem) to telegramItem.date else null
-                }.toMap()
+                updateTelegramBirthdayDifferences(found)
                 birthdaysImported = false
                 calendarOfferVisible = false
                 status = message
