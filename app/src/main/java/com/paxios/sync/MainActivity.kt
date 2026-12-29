@@ -1316,6 +1316,7 @@ private fun PeopleSyncScreen(
                 scanPaused = true
                 if (restartScanAfterPause) {
                     restartScanAfterPause = false
+                    telegramManager.discardPausedScan()
                     telegramManager.resetScanHistory()
                     pendingBirthdays = emptyList()
                     telegramBirthdayDates = emptyMap()
