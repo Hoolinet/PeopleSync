@@ -1426,15 +1426,12 @@ private fun PeopleSyncScreen(
             }
         }
     }
-    // Samsung and some OEM contact providers can miss ContentObserver notifications.
-    // Reconcile the live phonebook periodically while the app is open, and immediately
-    // when the app/page is entered. This keeps the birthday list sourced from Contacts.
+    // Read the phonebook once on launch. Thereafter use the Contacts observer,
+    // page entry, and the explicit pull-to-refresh gesture. Avoid polling every
+    // 10 seconds: repeated provider queries can compete with scrolling on large
+    // Samsung address books and make the UI feel frozen.
     LaunchedEffect(Unit) {
         refreshBirthdaysAndDetectChanges()
-        while (true) {
-            kotlinx.coroutines.delay(10_000L)
-            refreshBirthdaysAndDetectChanges()
-        }
     }
     LaunchedEffect(activePage) {
         if (activePage == "birthdays") refreshBirthdaysAndDetectChanges()
@@ -2393,10 +2390,16 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 // at its top edge. This is the standard nested-scroll pull pattern.
                                 if (activePage == "birthdays" && !birthdayRefreshing &&
                                     source == NestedScrollSource.UserInput &&
-                                    available.y > 0f && !birthdayListState.canScrollBackward) {
-                                    val delta = available.y.coerceAtMost(180f - pullDistance.floatValue)
+                                    available.y > 0f &&
+                                    birthdayListState.firstVisibleItemIndex == 0 &&
+                                    birthdayListState.firstVisibleItemScrollOffset == 0) {
+                                    // Only stretch the screen when the list is truly at its
+                                    // absolute top. Dampen the gesture for a controlled pull.
+                                    val delta = (available.y * 0.62f)
+                                        .coerceAtMost(180f - pullDistance.floatValue)
+                                        .coerceAtLeast(0f)
                                     pullDistance.floatValue += delta
-                                    return Offset(0f, delta)
+                                    return Offset(0f, delta / 0.62f)
                                 }
                                 return Offset.Zero
                             }
