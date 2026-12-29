@@ -2746,7 +2746,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         )
                         Canvas(
                             modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxHeight().width(24.dp).padding(end = 4.dp, top = 132.dp, bottom = 8.dp)
+                                .fillMaxHeight().width(24.dp).padding(end = 4.dp, top = 64.dp, bottom = 8.dp)
                                 .pointerInput(totalItems, visibleItems) {
                                     detectTapGestures { tap ->
                                         val fraction = (tap.y / size.height.toFloat()).coerceIn(0f, 1f)
