@@ -1404,44 +1404,93 @@ private fun PeopleSyncScreen(
 
     MaterialTheme(colorScheme = if (darkTheme) darkColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy) else lightColorScheme(primary = uiBlue, background = uiBackground, surface = uiCard, onSurface = uiNavy)) {
         if (showScanChoiceDialog) {
-            AlertDialog(
-                onDismissRequest = { showScanChoiceDialog = false },
-                title = { Text("Как продолжить сканирование?") },
-                text = { Text("Можно продолжить проверку оставшихся контактов или начать полную проверку заново.") },
-                confirmButton = {
-                    if (telegramManager.canResumeScan()) {
-                        TextButton(onClick = {
-                            showScanChoiceDialog = false
-                            scanning = true
-                            scanPaused = false
-                            scanStopped = false
-                            scanStartedAt = System.currentTimeMillis()
-                            scanProgressText = "Продолжаем сканирование…"
-                            status = "Продолжаем проверку оставшихся контактов…"
-                            telegramManager.resumeScan()
-                        }) { Text("Продолжить") }
+            androidx.compose.ui.window.Dialog(onDismissRequest = { showScanChoiceDialog = false }) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(28.dp),
+                    color = uiCard,
+                    shadowElevation = 18.dp,
+                    border = BorderStroke(1.dp, if (darkTheme) Color(0xFF344C6B) else Color(0xFFE2EAF4))
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 26.dp),
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Как продолжить сканирование?",
+                            color = uiNavy,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "Можно продолжить проверку оставшихся контактов или начать полную проверку заново.",
+                            color = uiMuted,
+                            fontSize = 15.sp,
+                            lineHeight = 22.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(Modifier.height(24.dp))
+                        Button(
+                            enabled = telegramManager.canResumeScan(),
+                            onClick = {
+                                showScanChoiceDialog = false
+                                scanning = true
+                                scanPaused = false
+                                scanStopped = false
+                                scanStartedAt = System.currentTimeMillis()
+                                scanProgressText = "Продолжаем сканирование…"
+                                status = "Продолжаем проверку оставшихся контактов…"
+                                telegramManager.resumeScan()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = uiBlue,
+                                contentColor = Color.White,
+                                disabledContainerColor = uiBlue.copy(alpha = 0.35f),
+                                disabledContentColor = Color.White.copy(alpha = 0.8f)
+                            )
+                        ) {
+                            Text("Продолжить проверку", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                showScanChoiceDialog = false
+                                telegramManager.discardPausedScan()
+                                telegramManager.resetScanHistory()
+                                pendingBirthdays = emptyList()
+                                telegramBirthdayDates = emptyMap()
+                                birthdaysImported = false
+                                calendarOfferVisible = false
+                                scanning = false
+                                scanPaused = false
+                                scanStopped = false
+                                stopAfterPause = false
+                                scanProgress = 0
+                                scanStartedAt = System.currentTimeMillis()
+                                report = "Запускаем полное сканирование всех контактов…"
+                                performTelegramScan()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.3.dp, uiBlue),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = uiBlue)
+                        ) {
+                            Text("Сканировать заново", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
+                            onClick = { showScanChoiceDialog = false },
+                            modifier = Modifier.fillMaxWidth().height(46.dp)
+                        ) {
+                            Text("Отмена", color = uiMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        showScanChoiceDialog = false
-                        telegramManager.discardPausedScan()
-                        telegramManager.resetScanHistory()
-                        pendingBirthdays = emptyList()
-                        telegramBirthdayDates = emptyMap()
-                        birthdaysImported = false
-                        calendarOfferVisible = false
-                        scanning = false
-                        scanPaused = false
-                        scanStopped = false
-                        stopAfterPause = false
-                        scanProgress = 0
-                        scanStartedAt = System.currentTimeMillis()
-                        report = "Запускаем полное сканирование всех контактов…"
-                        performTelegramScan()
-                    }) { Text("Сканировать заново") }
                 }
-            )
+            }
         }
         Scaffold(containerColor = uiBackground, bottomBar = {
             Surface(color = uiBackground, tonalElevation = 0.dp, shadowElevation = 0.dp) {
@@ -1823,7 +1872,7 @@ private fun PeopleSyncScreen(
                                 when {
                                     scanning -> {
                                         telegramManager.pauseScan()
-                                        scanProgressText = "Приостанавливаем сканирование…"
+                                        scanProgressText = "Ожидаем завершения текущих запросов Telegram…"
                                     }
                                     scanPaused && !scanStopped && telegramManager.canResumeScan() -> {
                                         scanning = true
@@ -1857,7 +1906,7 @@ private fun PeopleSyncScreen(
                                     if (scanning) {
                                         stopAfterPause = true
                                         telegramManager.pauseScan()
-                                        scanProgressText = "Останавливаем сканирование и завершаем текущие запросы…"
+                                        scanProgressText = "Ожидаем завершения текущих запросов Telegram перед остановкой…"
                                     } else {
                                         scanStopped = true
                                         status = "Сканирование остановлено. Результаты сохранены."
