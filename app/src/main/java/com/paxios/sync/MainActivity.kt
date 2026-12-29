@@ -36,6 +36,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -1891,6 +1894,8 @@ private fun PeopleSyncScreen(
                         }
                     }
                 }
+                val birthdayListState = rememberLazyListState()
+                val refreshScope = rememberCoroutineScope()
                 if (activePage == "sync") {
                 val connected = telegramStatus.startsWith("Telegram подключён")
                 Card(colors = CardDefaults.cardColors(containerColor = uiCard)) {
@@ -2332,8 +2337,6 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         }
                         .sortedBy { nextBirthdayDate(it.date) }
 
-                    val birthdayListState = rememberLazyListState()
-                    val refreshScope = rememberCoroutineScope()
                     val pullDistance = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     val pullIndicatorHeight by animateDpAsState(
                         targetValue = if (birthdayRefreshing) 54.dp else
@@ -2739,8 +2742,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             .offset(y = with(density) { trackTopPx.toDp() })
                             .fillMaxHeight().width(30.dp).padding(end = 4.dp, bottom = 8.dp)
                             .pointerInput(totalItems, visibleItems, scrollRange) {
-                                androidx.compose.foundation.gestures.awaitEachGesture {
-                                    val down = androidx.compose.ui.input.pointer.awaitFirstDown(requireUnconsumed = false)
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false)
                                     val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                                     val thumbHeight = (trackHeight * visibleItems.toFloat() / totalItems.toFloat())
                                         .coerceIn(28.dp.toPx(), trackHeight)
@@ -2751,7 +2754,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         dragTouchY = down.position.y
                                         var previousY = down.position.y
                                         try {
-                                            androidx.compose.ui.input.pointer.awaitPointerEventScope {
+                                            awaitPointerEventScope {
                                                 do {
                                                     val event = awaitPointerEvent()
                                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
