@@ -2376,14 +2376,27 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     val birthdayPullConnection = remember(activePage, birthdayRefreshing) {
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                // Intercept the downward gesture before LazyColumn can consume it.
-                                // At the top edge this makes pull-to-refresh respond from the first
-                                // movement, without requiring an initial scroll/nudge of the list.
+                                // When a pull is already in progress, let an upward finger movement
+                                // retract the indicator instead of scrolling the list underneath it.
+                                if (activePage == "birthdays" && !birthdayRefreshing &&
+                                    source == NestedScrollSource.UserInput &&
+                                    available.y < 0f && pullDistance.floatValue > 0f) {
+                                    val consumed = minOf(-available.y, pullDistance.floatValue)
+                                    pullDistance.floatValue -= consumed
+                                    return Offset(0f, -consumed)
+                                }
+                                return Offset.Zero
+                            }
+
+                            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                // Accumulate only the downward distance the list could not consume
+                                // at its top edge. This is the standard nested-scroll pull pattern.
                                 if (activePage == "birthdays" && !birthdayRefreshing &&
                                     source == NestedScrollSource.UserInput &&
                                     available.y > 0f && !birthdayListState.canScrollBackward) {
-                                    pullDistance.floatValue = (pullDistance.floatValue + available.y).coerceAtMost(180f)
-                                    return Offset(0f, available.y)
+                                    val delta = available.y.coerceAtMost(180f - pullDistance.floatValue)
+                                    pullDistance.floatValue += delta
+                                    return Offset(0f, delta)
                                 }
                                 return Offset.Zero
                             }
@@ -2768,7 +2781,11 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                     birthdayListState.firstVisibleItemScrollOffset / averageItemSize
                                                 val currentFraction = (currentPosition / maxItemPosition).coerceIn(0f, 1f)
                                                 val currentTop = currentTravel * currentFraction
-                                                dragThumbActive = position.y in currentTop..(currentTop + currentThumb)
+                                                val thumbHitSlop = 4.dp.toPx()
+                                                val thumbCenterX = size.width / 2f
+                                                dragThumbActive =
+                                                    position.y in currentTop..(currentTop + currentThumb) &&
+                                                    kotlin.math.abs(position.x - thumbCenterX) <= 3.dp.toPx() + thumbHitSlop
                                                 scrollbarDragging = dragThumbActive
                                                 if (dragThumbActive) dragGrabOffset = position.y - currentTop
                                                 scrollbarTouchY = position.y
@@ -2804,7 +2821,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                     val maxScrollPx = (averageItemSize * currentTotal - info.viewportSize.height)
                                                         .coerceAtLeast(0f)
                                                     if (maxScrollPx > 0f) {
-                                                        val scrollDelta = targetDelta * maxScrollPx / travel
+                                                        // Slightly damp the mapping so a deliberate drag remains easy to follow.
+                                                        val scrollDelta = targetDelta * maxScrollPx / travel * 0.72f
                                                         refreshScope.launch {
                                                             birthdayListState.scrollBy(scrollDelta)
                                                         }
