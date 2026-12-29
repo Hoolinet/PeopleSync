@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 114
-        versionName = "1.49" // Fix Premium screen initialization order
+        versionCode = 115
+        versionName = "1.50" // Initialize TDLib off main thread
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
