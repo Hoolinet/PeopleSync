@@ -2049,7 +2049,6 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
         }
     }
 }
-                        }
                         if (calendarOfferVisible && birthdaysImported) {
                             Text("Создать ежегодные напоминания в календаре для найденных дней рождения?", color = uiNavy, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                             Button(onClick = {
