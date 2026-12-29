@@ -2814,7 +2814,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                     val maxScrollPx = (averageItemSize * currentTotal - info.viewportSize.height)
                                                         .coerceAtLeast(0f)
                                                     if (maxScrollPx > 0f) {
-                                                        birthdayListState.scrollBy(targetDelta * maxScrollPx / travel)
+                                                        val scrollDelta = targetDelta * maxScrollPx / travel
+                                                        refreshScope.launch {
+                                                            birthdayListState.scrollBy(scrollDelta)
+                                                        }
                                                     }
                                                 }
                                             }
