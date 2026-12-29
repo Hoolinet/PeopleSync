@@ -2515,8 +2515,13 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         trailingIcon = {
                                             if (birthdaySearch.isNotBlank()) {
                                                 TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
-                                            }
-                                        }
+                                            },
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = uiBlue,
+                                            unfocusedBorderColor = uiBlue.copy(alpha = 0.78f),
+                                            focusedLeadingIconColor = uiBlue,
+                                            unfocusedLeadingIconColor = uiBlue
+                                        )
                                     )
                                     if (searchCollapsed) {
                                         Spacer(Modifier.width(6.dp))
@@ -2715,14 +2720,14 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             Canvas(
                                 modifier = Modifier
                                     .align(androidx.compose.ui.Alignment.CenterEnd)
-                                    .width(12.dp)
+                                    .width(16.dp)
                                     .fillMaxHeight()
-                                    .padding(vertical = 8.dp)
+                                    .padding(top = 76.dp, bottom = 8.dp)
                                     .pointerInput(totalScrollItems) {
-                                        val viewport = birthdayListState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                                        val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                                         val visible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
-                                        val thumb = (viewport * visible / totalScrollItems).coerceIn(44.dp.toPx(), viewport)
-                                        val travel = (viewport - thumb).coerceAtLeast(1f)
+                                        val thumb = (trackHeight * visible / totalScrollItems).coerceIn(44.dp.toPx(), trackHeight)
+                                        val travel = (trackHeight - thumb).coerceAtLeast(1f)
                                         detectDragGestures(
                                             onDragStart = { position ->
                                                 scrollbarDragging = true
