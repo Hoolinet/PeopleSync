@@ -2394,10 +2394,11 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                     }
+                    Box(Modifier.fillMaxSize()) {
                     androidx.compose.foundation.lazy.LazyColumn(
                         state = birthdayListState,
                         modifier = Modifier.fillMaxSize().nestedScroll(birthdayPullConnection),
-                        contentPadding = PaddingValues(bottom = 16.dp)
+                        contentPadding = PaddingValues(end = 12.dp, bottom = 16.dp)
                     ) {
                         item(key = "birthday_pull_indicator") {
                             Box(
@@ -2480,21 +2481,64 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 modifier = Modifier.fillMaxWidth(),
                                 color = uiBackground
                             ) {
+                                val showScrollToTop by remember {
+                                    derivedStateOf {
+                                        birthdayListState.firstVisibleItemIndex > 3 ||
+                                            (birthdayListState.firstVisibleItemIndex == 3 &&
+                                                birthdayListState.firstVisibleItemScrollOffset > 0)
+                                    }
+                                }
                                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-                                    OutlinedTextField(
-                                        value = birthdaySearch,
-                                        onValueChange = { birthdaySearch = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(28.dp),
-                                        placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
-                                        leadingIcon = { Text("⌕", color = uiBlue, fontSize = 24.sp) },
-                                        trailingIcon = {
-                                            if (birthdaySearch.isNotBlank()) {
-                                                TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
+                                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                        val buttonSpace = 60.dp
+                                        val searchWidth by animateDpAsState(
+                                            targetValue = if (showScrollToTop) (maxWidth - buttonSpace).coerceAtLeast(120.dp) else maxWidth,
+                                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                                            label = "birthdaySearchWidthDp"
+                                        )
+                                        OutlinedTextField(
+                                            value = birthdaySearch,
+                                            onValueChange = { birthdaySearch = it },
+                                            modifier = Modifier.width(searchWidth).align(androidx.compose.ui.Alignment.CenterStart),
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(28.dp),
+                                            placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
+                                            leadingIcon = { Text("⌕", color = uiBlue, fontSize = 24.sp) },
+                                            trailingIcon = {
+                                                if (birthdaySearch.isNotBlank()) {
+                                                    TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
+                                                }
+                                            }
+                                        )
+                                        val buttonWidth by animateDpAsState(
+                                            targetValue = if (showScrollToTop) 52.dp else 0.dp,
+                                            animationSpec = tween(280, easing = FastOutSlowInEasing),
+                                            label = "scrollTopButtonWidth"
+                                        )
+                                        val buttonAlpha by animateFloatAsState(
+                                            targetValue = if (showScrollToTop) 1f else 0f,
+                                            animationSpec = tween(220),
+                                            label = "scrollTopButtonAlpha"
+                                        )
+                                        Surface(
+                                            modifier = Modifier.width(buttonWidth).height(52.dp)
+                                                .alpha(buttonAlpha)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .then(if (showScrollToTop) Modifier.clickable {
+                                                    refreshScope.launch {
+                                                        birthdayListState.animateScrollToItem(0)
+                                                    }
+                                                } else Modifier),
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = uiBlue,
+                                            border = BorderStroke(1.dp, if (darkTheme) Color(0xFF65A8FF) else uiBlue),
+                                            shadowElevation = if (showScrollToTop && darkTheme) 5.dp else 2.dp
+                                        ) {
+                                            Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                                Text("↑", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Medium)
                                             }
                                         }
-                                    )
+                                    }
                                 }
                             }
                         }
@@ -2671,6 +2715,36 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 }
                             }
                         }
+                    }
+                    if (activePage == "birthdays" && birthdayListState.layoutInfo.totalItemsCount > birthdayListState.layoutInfo.visibleItemsInfo.size) {
+                        val totalItems = birthdayListState.layoutInfo.totalItemsCount
+                        val visibleItems = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                        val scrollRange = (totalItems - visibleItems).coerceAtLeast(1)
+                        val scrollFraction = (
+                            birthdayListState.firstVisibleItemIndex.toFloat() /
+                                scrollRange.toFloat()
+                            ).coerceIn(0f, 1f)
+                        val thumbFraction = (visibleItems.toFloat() / totalItems.toFloat()).coerceIn(0.06f, 1f)
+                        Canvas(
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                                .fillMaxHeight().width(5.dp).padding(vertical = 8.dp)
+                        ) {
+                            val trackHeight = size.height
+                            val thumbHeight = trackHeight * thumbFraction
+                            drawRoundRect(
+                                color = if (darkTheme) Color(0xFF53657F) else Color(0xFFCAD5E4),
+                                topLeft = Offset.Zero,
+                                size = Size(size.width, trackHeight),
+                                cornerRadius = CornerRadius(size.width, size.width)
+                            )
+                            drawRoundRect(
+                                color = uiBlue,
+                                topLeft = Offset(0f, (trackHeight - thumbHeight) * scrollFraction),
+                                size = Size(size.width, thumbHeight.coerceAtLeast(18.dp.toPx())),
+                                cornerRadius = CornerRadius(size.width, size.width)
+                            )
+                        }
+                    }
                     }
                 }
                 selectedReminderCancellation?.let { birthdayToCancel ->
