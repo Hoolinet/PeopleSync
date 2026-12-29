@@ -2759,24 +2759,25 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     size = Size(3.dp.toPx(), size.height),
                                     cornerRadius = CornerRadius(2.dp.toPx())
                                 )
-                                drawRoundRect(
-                                    color = uiBlue.copy(alpha = 0.78f),
-                                    topLeft = Offset(0f, top),
-                                    size = Size(size.width, thumbHeight),
-                                    cornerRadius = CornerRadius(6.dp.toPx())
-                                )
                                 if (scrollbarHaloAlpha > 0f) {
+                                    val thumbCenter = Offset(size.width / 2f, top + thumbHeight / 2f)
                                     drawCircle(
                                         color = uiBlue.copy(alpha = 0.20f * scrollbarHaloAlpha),
                                         radius = 19.dp.toPx(),
-                                        center = Offset(size.width / 2f, scrollbarTouchY)
+                                        center = thumbCenter
                                     )
                                     drawCircle(
                                         color = Color.White.copy(alpha = 0.22f * scrollbarHaloAlpha),
                                         radius = 12.dp.toPx(),
-                                        center = Offset(size.width / 2f, scrollbarTouchY)
+                                        center = thumbCenter
                                     )
                                 }
+                                drawRoundRect(
+                                    color = uiBlue.copy(alpha = 0.82f),
+                                    topLeft = Offset(0f, top),
+                                    size = Size(12.dp.toPx(), thumbHeight.coerceAtLeast(44.dp.toPx())),
+                                    cornerRadius = CornerRadius(6.dp.toPx())
+                                )
                             }
                         }
                     }
@@ -3022,8 +3023,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp)) {
                         Text("МЕНЮ", color = uiMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                         listOf(
-                            "⌂" to ("Синхронизация" to "sync"),
                             "✦" to ("Ближайшие дни рождения" to "birthdays"),
+                            "⌂" to ("Синхронизация" to "sync"),
                             "☷" to ("Инструкция" to "guide"),
                             "⚙" to ("Настройки" to "settings"),
                             "ⓘ" to ("О приложении" to "about")
