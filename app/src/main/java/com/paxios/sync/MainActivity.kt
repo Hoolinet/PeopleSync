@@ -2748,7 +2748,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         onDragStart = { position ->
                                             val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                                             val thumbHeight = (trackHeight * visibleItems.toFloat() / totalItems.toFloat())
-                                                .coerceIn(28.dp.toPx(), trackHeight)
+                                                .coerceIn(minOf(28.dp.toPx(), trackHeight), trackHeight)
                                             val thumbTop = (trackHeight - thumbHeight) * scrollFraction
                                             val hitThumb = position.y in (thumbTop - 8.dp.toPx())..(thumbTop + thumbHeight + 8.dp.toPx())
                                             scrollbarDragging = hitThumb
@@ -2771,7 +2771,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         ) {
                             val trackHeight = size.height
                             val thumbHeight = (trackHeight * visibleItems.toFloat() / totalItems.toFloat())
-                                .coerceIn(28.dp.toPx(), trackHeight)
+                                .coerceIn(minOf(28.dp.toPx(), trackHeight), trackHeight)
                             val thumbTop = (trackHeight - thumbHeight) * scrollFraction
                             val centerX = size.width / 2f
                             if (scrollbarDragging) {
