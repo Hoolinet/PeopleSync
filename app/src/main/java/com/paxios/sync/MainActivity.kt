@@ -2488,11 +2488,6 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 birthdayListState.firstVisibleItemScrollOffset > 0)
                                     }
                                 }
-                                val searchRowTransition by animateFloatAsState(
-                                    targetValue = if (showScrollToTop) 0.86f else 1f,
-                                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-                                    label = "birthdaySearchWidth"
-                                )
                                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
                                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                                         val buttonSpace = 60.dp
@@ -2722,7 +2717,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                     }
-                    if (activePage == "birthdays" && birthdayListState.layoutInfo.totalItemsCount > 0) {
+                    if (activePage == "birthdays" && birthdayListState.layoutInfo.totalItemsCount > birthdayListState.layoutInfo.visibleItemsInfo.size) {
                         val totalItems = birthdayListState.layoutInfo.totalItemsCount
                         val visibleItems = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
                         val scrollRange = (totalItems - visibleItems).coerceAtLeast(1)
