@@ -2746,21 +2746,16 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 // Show the halo only when the finger initially lands on the thumb itself.
                                                 scrollbarDragging = position.y in currentTop..(currentTop + currentThumb)
                                                 scrollbarTouchY = position.y
-                                                val fraction = (position.y / travel).coerceIn(0f, 1f)
-                                                refreshScope.launch {
-                                                    birthdayListState.scrollToItem((fraction * (totalScrollItems - 1)).toInt())
-                                                }
                                             },
                                             onDragEnd = { scrollbarDragging = false },
                                             onDragCancel = { scrollbarDragging = false },
                                             onDrag = { change, dragAmount ->
                                                 change.consume()
                                                 scrollbarTouchY = change.position.y
-                                                val current = birthdayListState.firstVisibleItemIndex.toFloat() /
-                                                    (totalScrollItems - 1).coerceAtLeast(1)
-                                                val next = (current + dragAmount.y / travel).coerceIn(0f, 1f)
+                                                // Use incremental, damped scrolling instead of jumping to an item index.
+                                                // This keeps the list movement proportional and much smoother under the finger.
                                                 refreshScope.launch {
-                                                    birthdayListState.scrollToItem((next * (totalScrollItems - 1)).toInt())
+                                                    birthdayListState.scrollBy(dragAmount.y * 0.42f)
                                                 }
                                             }
                                         )
