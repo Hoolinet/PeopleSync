@@ -1255,17 +1255,26 @@ private fun PeopleSyncScreen(
     var importStartedAt by remember { mutableLongStateOf(0L) }
     var importResult by remember { mutableStateOf("") }
     LaunchedEffect(pendingBirthdays, birthdaysImported) {
-        val array = JSONArray()
-        if (!birthdaysImported) pendingBirthdays.forEach { item ->
-            val alternatives = JSONArray().apply { item.alternativeDates.forEach { put(it.toString()) } }
-            array.put(JSONObject().put("name", item.name).put("date", item.date.toString())
-                .put("phone", item.phone).put("alternatives", alternatives)
-                .put("dateChosen", item.dateChosen).put("yearKnown", item.yearKnown))
+        // Serialize the pending scan result off the UI thread. A few hundred
+        // Telegram matches must never block button taps or Compose recomposition.
+        val snapshot = pendingBirthdays
+        val imported = birthdaysImported
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val array = JSONArray()
+            if (!imported) snapshot.forEach { item ->
+                val alternatives = JSONArray().apply { item.alternativeDates.forEach { put(it.toString()) } }
+                array.put(JSONObject().put("name", item.name).put("date", item.date.toString())
+                    .put("phone", item.phone).put("alternatives", alternatives)
+                    .put("dateChosen", item.dateChosen).put("yearKnown", item.yearKnown))
+            }
+            pendingTransferPrefs.edit().putString("items", array.toString()).commit()
         }
-        pendingTransferPrefs.edit().putString("items", array.toString()).apply()
     }
     LaunchedEffect(pendingTransferVisible) {
-        pendingTransferPrefs.edit().putBoolean("visible", pendingTransferVisible).apply()
+        val visible = pendingTransferVisible
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            pendingTransferPrefs.edit().putBoolean("visible", visible).commit()
+        }
     }
     var activePage by remember { mutableStateOf("sync") }
     var birthdaySearch by remember { mutableStateOf("") }
@@ -1718,8 +1727,10 @@ private fun PeopleSyncScreen(
             LaunchedEffect(activePage, scanPaused, scanStopped, pendingTransferVisible, pendingBirthdays.size) {
                 if (activePage == "sync" && (scanPaused || scanStopped) &&
                     pendingTransferVisible && pendingBirthdays.isNotEmpty() && !birthdaysImported) {
-                    kotlinx.coroutines.delay(300)
-                    contentScrollState.animateScrollTo(contentScrollState.maxValue)
+                    kotlinx.coroutines.delay(250)
+                    // Jump directly to the actionable transfer card. Avoid a long
+                    // scroll animation competing with touch input on large lists.
+                    contentScrollState.scrollTo(contentScrollState.maxValue)
                 }
             }
             Column(
@@ -2144,7 +2155,14 @@ private fun PeopleSyncScreen(
                                     ) { Text(if (importing) "Перенос · $importProgress%" else "Перенести найденные даты", fontWeight = FontWeight.SemiBold) }
                                     TextButton(
                                         enabled = !importing,
-                                        onClick = { pendingTransferVisible = false },
+                                        onClick = {
+                                            // Dismiss only the prompt; keep all 307+ results
+                                            // persisted for the next scan/session as requested.
+                                            pendingTransferVisible = false
+                                            Thread {
+                                                pendingTransferPrefs.edit().putBoolean("visible", false).commit()
+                                            }.start()
+                                        },
                                         modifier = Modifier.fillMaxWidth().height(40.dp)
                                     ) { Text("Отмена", color = uiMuted, fontWeight = FontWeight.Medium) }
                                 }
