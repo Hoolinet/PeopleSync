@@ -302,7 +302,7 @@ class TelegramManager(private val context: Context) {
                                             else if (fullResult is TdApi.UserFullInfo) {
                                                 val date = fullResult.birthdate
                                                 if (date != null && date.day in 1..31 && date.month in 1..12) {
-                                                    try { synchronized(found) { found.add(Birthday(localContact.first, LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day), localContact.second)) } } catch (_: Exception) { }
+                                                    try { synchronized(found) { found.add(Birthday(localContact.first, LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day), localContact.second, yearKnown = date.year > 0)) } } catch (_: Exception) { }
                                                 }
                                             }
                                             completeOne()
