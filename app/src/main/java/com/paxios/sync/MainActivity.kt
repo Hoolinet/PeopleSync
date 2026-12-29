@@ -2494,15 +2494,17 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     label = "birthdaySearchWidth"
                                 )
                                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
+                                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                        val buttonSpace = 60.dp
+                                        val searchWidth by animateDpAsState(
+                                            targetValue = if (showScrollToTop) (maxWidth - buttonSpace).coerceAtLeast(120.dp) else maxWidth,
+                                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                                            label = "birthdaySearchWidthDp"
+                                        )
                                         OutlinedTextField(
                                             value = birthdaySearch,
                                             onValueChange = { birthdaySearch = it },
-                                            modifier = Modifier.weight(1f).fillMaxWidth(searchRowTransition),
+                                            modifier = Modifier.width(searchWidth).align(androidx.compose.ui.Alignment.CenterStart),
                                             singleLine = true,
                                             shape = RoundedCornerShape(28.dp),
                                             placeholder = { Text("Поиск по имени, номеру или дате", maxLines = 1, fontSize = 13.sp) },
@@ -2515,6 +2517,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         )
                                         AnimatedVisibility(
                                             visible = showScrollToTop,
+                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd),
                                             enter = fadeIn(tween(180)) + expandHorizontally(
                                                 expandFrom = androidx.compose.ui.Alignment.End,
                                                 animationSpec = tween(280, easing = FastOutSlowInEasing)
