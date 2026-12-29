@@ -11,10 +11,15 @@ import java.time.LocalDate
 import java.util.Locale
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.Executors
 
 class TelegramManager(private val context: Context) {
     companion object { private const val TAG = "PeopleSyncTelegram" }
-    private var client: Client? = null
+    @Volatile private var client: Client? = null
+    private val connectionStarting = AtomicBoolean(false)
+    private val tdlibInitExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "PeopleSync-TDLib-Init").apply { isDaemon = true }
+    }
     private var apiIdValue = 0
     private var apiHashValue = ""
     private var phoneNumber = ""
@@ -39,26 +44,45 @@ class TelegramManager(private val context: Context) {
             status("Не настроены ключи приложения Telegram. Обратитесь в поддержку People Sync.")
             return
         }
+        if (client != null) {
+            status("Клиент Telegram уже запущен.")
+            return
+        }
+        if (!connectionStarting.compareAndSet(false, true)) {
+            status("Подключение Telegram уже запускается. Подождите…")
+            return
+        }
         apiIdValue = id
         apiHashValue = hash
         phoneNumber = phone.trim()
-        if (client != null) { status("Клиент Telegram уже запущен."); return }
-        try {
-            File(context.filesDir, "tdlib/files").mkdirs()
-            client = Client.create(Client.ResultHandler { update ->
-                if (update is TdApi.UpdateAuthorizationState) handleAuthorization(update.authorizationState, status)
-            }, Client.ExceptionHandler { error ->
-                Log.e(TAG, "TDLib update error", error)
-                status("Ошибка Telegram: " + (error.message ?: "неизвестная ошибка"))
-            }, Client.ExceptionHandler { error ->
-                Log.e(TAG, "TDLib callback error", error)
-                status("Ошибка Telegram: " + (error.message ?: "неизвестная ошибка"))
-            })
-            status("Запускаем защищённое соединение с Telegram…")
-        } catch (error: Throwable) {
-            Log.e(TAG, "TDLib start failed", error)
-            client = null
-            status("Не удалось запустить TDLib: " + (error.message ?: error.javaClass.simpleName))
+        authStep = "starting"
+        status("Подготавливаем защищённое соединение с Telegram…")
+        // TDLib performs native initialization and database setup. Never run
+        // Client.create() on Android's main/UI thread.
+        tdlibInitExecutor.execute {
+            try {
+                File(context.filesDir, "tdlib/files").mkdirs()
+                val createdClient = Client.create(Client.ResultHandler { update ->
+                    if (update is TdApi.UpdateAuthorizationState) {
+                        handleAuthorization(update.authorizationState, status)
+                    }
+                }, Client.ExceptionHandler { error ->
+                    Log.e(TAG, "TDLib update error", error)
+                    status("Ошибка Telegram: " + (error.message ?: "неизвестная ошибка"))
+                }, Client.ExceptionHandler { error ->
+                    Log.e(TAG, "TDLib callback error", error)
+                    status("Ошибка Telegram: " + (error.message ?: "неизвестная ошибка"))
+                })
+                client = createdClient
+                status("Запускаем защищённое соединение с Telegram…")
+            } catch (error: Throwable) {
+                Log.e(TAG, "TDLib start failed", error)
+                client = null
+                authStep = "idle"
+                status("Не удалось запустить TDLib: " + (error.message ?: error.javaClass.simpleName))
+            } finally {
+                connectionStarting.set(false)
+            }
         }
     }
 
