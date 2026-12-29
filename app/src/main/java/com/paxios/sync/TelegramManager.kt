@@ -32,9 +32,24 @@ class TelegramManager(private val context: Context) {
     fun pauseScan() { pauseRequested.set(true) }
 
     fun resumeScan() {
+        if (!canResumeScan()) return
         pauseRequested.set(false)
         pauseReported.set(false)
         resumeScanAction?.invoke()
+    }
+
+    fun canResumeScan(): Boolean =
+        scanRunning.get() && pauseReported.get() && resumeScanAction != null
+
+    // Called only after onPaused reports that all in-flight Telegram requests drained.
+    // This releases the old scan session so a clean full scan can start immediately.
+    fun discardPausedScan(): Boolean {
+        if (!scanRunning.get() || !pauseReported.get()) return false
+        resumeScanAction = null
+        pauseRequested.set(false)
+        pauseReported.set(false)
+        scanRunning.set(false)
+        return true
     }
 
     fun start(phone: String, status: (String) -> Unit) {
