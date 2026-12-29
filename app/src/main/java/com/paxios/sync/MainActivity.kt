@@ -215,7 +215,7 @@ class MainActivity : ComponentActivity() {
             val date = parseBirthdayDate(row.rawValue) ?: return@mapNotNull null
             val name = names[row.contactId].orEmpty().ifBlank { "Контакт" }
             Candidate(row.contactId, row.rawId, rawVersions[row.rawId] ?: 0L, row.dataVersion,
-                row.isSuperPrimary, row.isPrimary, name, phones[row.contactId].orEmpty(), date, !row.rawValue.trim().startsWith("--"))
+                row.isSuperPrimary, row.isPrimary, name, phones[row.contactId].orEmpty(), date, birthdayYearKnown(row.rawValue))
         }
 
         // Merge linked active raw-contact rows only within the same aggregate contact.
@@ -339,13 +339,13 @@ class MainActivity : ComponentActivity() {
             if (rawId == null) {
                 contactsNotFound++
             } else {
-                if (saveContactBirthday(rawId, birthday)) contactsAdded++ else contactsSkipped++
+                if (upsertContactBirthday(rawId, birthday)) contactsAdded++ else contactsSkipped++
                 if (createCalendar) {
                     if (saveCalendarBirthday(birthday)) eventsAdded++ else eventsSkipped++
                 }
             }
         }
-        return "Контакты: добавлено $contactsAdded, пропущено $contactsSkipped. Не найдено однозначного совпадения: $contactsNotFound. Календарь: создано $eventsAdded, пропущено $eventsSkipped."
+        return "Контакты: добавлено или обновлено $contactsAdded, без изменений $contactsSkipped. Не найдено однозначного совпадения: $contactsNotFound. Календарь: создано $eventsAdded, пропущено $eventsSkipped."
     }
 
     private fun findUniqueRawContact(birthday: Birthday): Long? {
@@ -433,6 +433,37 @@ class MainActivity : ComponentActivity() {
         }
         val updated = contentResolver.update(ContactsContract.Data.CONTENT_URI, values, selection, args)
         return updated > 0 || saveContactBirthday(rawId, birthday)
+    }
+
+    // Explicit user-initiated transfer may update an existing birthday when Telegram
+    // now provides a real year. A day/month-only Telegram value never overwrites an
+    // existing phonebook birthday or removes its known year.
+    private fun upsertContactBirthday(rawId: Long, birthday: Birthday): Boolean {
+        val selection = "\${ContactsContract.Data.RAW_CONTACT_ID}=? AND \${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
+            ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
+        val existingIds = mutableListOf<Long>()
+        contentResolver.query(ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID), selection, args, null)?.use { cursor ->
+            while (cursor.moveToNext()) existingIds.add(cursor.getLong(0))
+        }
+        if (existingIds.isNotEmpty()) {
+            if (!birthday.yearKnown) return false
+            val values = ContentValues().apply {
+                put(ContactsContract.CommonDataKinds.Event.START_DATE,
+                    String.format(Locale.US, "%04d-%02d-%02d", birthday.date.year, birthday.date.monthValue, birthday.date.dayOfMonth))
+            }
+            return contentResolver.update(ContactsContract.Data.CONTENT_URI, values, selection, args) > 0
+        }
+        val values = ContentValues().apply {
+            put(ContactsContract.Data.RAW_CONTACT_ID, rawId)
+            put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE)
+            put(ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY)
+            put(ContactsContract.CommonDataKinds.Event.START_DATE,
+                if (birthday.yearKnown) String.format(Locale.US, "%04d-%02d-%02d", birthday.date.year, birthday.date.monthValue, birthday.date.dayOfMonth)
+                else String.format(Locale.US, "--%02d-%02d", birthday.date.monthValue, birthday.date.dayOfMonth))
+        }
+        return contentResolver.insert(ContactsContract.Data.CONTENT_URI, values) != null
     }
 
     private fun saveContactBirthday(rawId: Long, birthday: Birthday): Boolean {
@@ -612,15 +643,15 @@ private fun parseBirthdayDate(rawValue: String): LocalDate? {
     val raw = rawValue.trim()
     if (raw.isEmpty()) return null
 
-    fun valid(month: Int, day: Int): LocalDate? =
-        try { LocalDate.of(2000, month, day) } catch (_: Exception) { null }
+    fun valid(month: Int, day: Int, year: Int = 2000): LocalDate? =
+        try { LocalDate.of(year, month, day) } catch (_: Exception) { null }
 
     // Android's canonical birthday format: --MM-DD; ISO full date: YYYY-MM-DD.
     Regex("^--?(\\d{1,2})-(\\d{1,2})$").matchEntire(raw)?.let {
         return valid(it.groupValues[1].toInt(), it.groupValues[2].toInt())
     }
     Regex("^(\\d{4})[-/.](\\d{1,2})[-/.](\\d{1,2})$").matchEntire(raw)?.let {
-        return valid(it.groupValues[2].toInt(), it.groupValues[3].toInt())
+        return valid(it.groupValues[2].toInt(), it.groupValues[3].toInt(), it.groupValues[1].toInt())
     }
 
     val locale = Locale.getDefault()
@@ -634,8 +665,11 @@ private fun parseBirthdayDate(rawValue: String): LocalDate? {
         val a = numeric.groupValues[1].toIntOrNull() ?: return null
         val b = numeric.groupValues[2].toIntOrNull() ?: return null
         val c = numeric.groupValues[3].toIntOrNull()
-        if (a >= 1000) return valid(b, c ?: return null)
-        if (c != null) return if (firstIsDay) valid(b, a) else valid(a, b)
+        if (a >= 1000) return valid(b, c ?: return null, a)
+        if (c != null) {
+            val year = if (c >= 1000) c else 2000
+            return if (firstIsDay) valid(b, a, year) else valid(a, b, year)
+        }
         return if (firstIsDay) valid(b, a) else valid(a, b)
     }
 
@@ -658,11 +692,18 @@ private fun parseBirthdayDate(rawValue: String): LocalDate? {
                 } else {
                     LocalDate.parse(raw, formatter)
                 }
-                return valid(parsed.monthValue, parsed.dayOfMonth)
+                return parsed
             } catch (_: Exception) { /* try the next supported representation */ }
         }
     }
     return null
+}
+
+private fun birthdayYearKnown(rawValue: String): Boolean {
+    val raw = rawValue.trim()
+    return Regex("^\\d{4}[-/.]\\d{1,2}[-/.]\\d{1,2}$").matches(raw) ||
+        Regex("^\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{4}$").matches(raw) ||
+        Regex("\\b\\d{4}\\b").containsMatchIn(raw)
 }
 
 private fun normalize(value: String) = value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]"), "")
