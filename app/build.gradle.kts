@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 111
-        versionName = "1.46" // Stable Premium activation screen
+        versionCode = 112
+        versionName = "1.47" // Persist Premium activation state
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
