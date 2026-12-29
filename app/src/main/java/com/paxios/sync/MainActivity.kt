@@ -2493,7 +2493,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 }
                                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
                                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                        val buttonSpace = 68.dp
+                                        val buttonSpace = 104.dp
                                         val searchWidth by animateDpAsState(
                                             targetValue = if (showScrollToTop) (maxWidth - buttonSpace).coerceAtLeast(120.dp) else maxWidth,
                                             animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
@@ -2524,7 +2524,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             label = "scrollTopButtonAlpha"
                                         )
                                         Surface(
-                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).width(buttonWidth).height(52.dp)
+                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = 30.dp).width(buttonWidth).height(52.dp)
                                                 .alpha(buttonAlpha)
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .then(if (showScrollToTop) Modifier.clickable {
@@ -2727,8 +2727,13 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         val itemHeight = (firstItem?.size ?: 1).coerceAtLeast(1)
                         val exactPosition = birthdayListState.firstVisibleItemIndex.toFloat() +
                             birthdayListState.firstVisibleItemScrollOffset.toFloat() / itemHeight.toFloat()
-                        val scrollFraction = (exactPosition / scrollRange.toFloat()).coerceIn(0f, 1f)
+                        val targetScrollFraction = (exactPosition / scrollRange.toFloat()).coerceIn(0f, 1f)
                         var scrollbarDragging by remember { mutableStateOf(false) }
+                        val scrollFraction by animateFloatAsState(
+                            targetValue = targetScrollFraction,
+                            animationSpec = tween(durationMillis = if (scrollbarDragging) 55 else 130, easing = LinearEasing),
+                            label = "birthdayScrollbarPosition"
+                        )
                         val thumbWidth by animateDpAsState(
                             if (scrollbarDragging) 10.dp else 5.dp,
                             animationSpec = tween(180, easing = FastOutSlowInEasing),
@@ -2741,7 +2746,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         )
                         Canvas(
                             modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
-                                .fillMaxHeight().width(24.dp).padding(end = 4.dp, top = 8.dp, bottom = 8.dp)
+                                .fillMaxHeight().width(24.dp).padding(end = 4.dp, top = 132.dp, bottom = 8.dp)
                                 .pointerInput(totalItems, visibleItems) {
                                     detectTapGestures { tap ->
                                         val fraction = (tap.y / size.height.toFloat()).coerceIn(0f, 1f)
@@ -2756,8 +2761,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         onDragCancel = { scrollbarDragging = false },
                                         onDrag = { change, dragAmount ->
                                             change.consume()
-                                            val scale = totalItems.toFloat() / visibleItems.toFloat()
-                                            val scrollDelta = dragAmount.y * scale
+                                            val averageItemHeight = birthdayListState.layoutInfo.visibleItemsInfo
+                                                .map { it.size.toFloat() }.average().toFloat().coerceAtLeast(1f)
+                                            val trackHeight = size.height.toFloat().coerceAtLeast(1f)
+                                            val scrollDelta = dragAmount.y * (totalItems.toFloat() * averageItemHeight / trackHeight)
                                             refreshScope.launch {
                                                 birthdayListState.scroll { scrollBy(scrollDelta) }
                                             }
@@ -2771,11 +2778,15 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             val thumbTop = (trackHeight - thumbHeight) * scrollFraction
                             val centerX = size.width / 2f
                             if (scrollbarDragging) {
-                                drawRoundRect(
-                                    color = Color(0xFF8CC8FF).copy(alpha = 0.18f),
-                                    topLeft = Offset(centerX - 9.dp.toPx(), thumbTop - 3.dp.toPx()),
-                                    size = Size(18.dp.toPx(), thumbHeight + 6.dp.toPx()),
-                                    cornerRadius = CornerRadius(12.dp.toPx())
+                                drawCircle(
+                                    color = Color(0xFF8CC8FF).copy(alpha = 0.25f),
+                                    radius = 20.dp.toPx(),
+                                    center = Offset(centerX, thumbTop + thumbHeight / 2f)
+                                )
+                                drawCircle(
+                                    color = Color(0xFFB9DEFF).copy(alpha = 0.18f),
+                                    radius = 13.dp.toPx(),
+                                    center = Offset(centerX, thumbTop + thumbHeight / 2f)
                                 )
                             }
                             drawRoundRect(
