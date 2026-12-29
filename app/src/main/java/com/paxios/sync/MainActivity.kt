@@ -2399,6 +2399,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                     }
+                    // Список и полоса прокрутки находятся в одном Box:
+                    // Canvas накладывается поверх LazyColumn, а не получает нулевую высоту
+                    // после того, как LazyColumn занял всё доступное место в Column.
+                    Box(Modifier.fillMaxSize()) {
                     androidx.compose.foundation.lazy.LazyColumn(
                         state = birthdayListState,
                         modifier = Modifier.fillMaxSize().nestedScroll(birthdayPullConnection),
@@ -2713,6 +2717,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                     }
+                    } // Box: LazyColumn + overlay scrollbar
                 }
                 if (activePage == "birthdays") {
                     val layoutInfo = birthdayListState.layoutInfo
