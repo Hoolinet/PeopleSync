@@ -2490,7 +2490,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 }
                                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
                                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                        val buttonSpace = 60.dp
+                                        // Reserve the button and a small gap on the RIGHT.
+                                        // Without explicit alignment BoxWithConstraints places
+                                        // the button at top-start, over the search field.
+                                        val buttonSpace = 64.dp
                                         val searchWidth by animateDpAsState(
                                             targetValue = if (showScrollToTop) (maxWidth - buttonSpace).coerceAtLeast(120.dp) else maxWidth,
                                             animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
@@ -2521,7 +2524,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             label = "scrollTopButtonAlpha"
                                         )
                                         Surface(
-                                            modifier = Modifier.width(buttonWidth).height(52.dp)
+                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd)
+                                                .width(buttonWidth).height(52.dp)
                                                 .alpha(buttonAlpha)
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .then(if (showScrollToTop) Modifier.clickable {
