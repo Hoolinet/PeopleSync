@@ -2353,6 +2353,11 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         animationSpec = tween(durationMillis = if (scrollbarDragging) 90 else 220),
                         label = "scrollbarHaloAlpha"
                     )
+                    val scrollbarVisibility by animateFloatAsState(
+                        targetValue = if (searchCollapsed) 1f else 0f,
+                        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                        label = "scrollbarVisibility"
+                    )
                     val pullDistance = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
                     val pullIndicatorHeight by animateDpAsState(
                         targetValue = if (birthdayRefreshing) 54.dp else
@@ -2724,7 +2729,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .width(16.dp)
                                     .fillMaxHeight()
                                     .padding(top = 76.dp, bottom = 8.dp)
-                                    .pointerInput(totalScrollItems) {
+                                    .alpha(scrollbarVisibility)
+                                    .then(if (searchCollapsed) Modifier.pointerInput(totalScrollItems) {
                                         val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                                         val visible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
                                         val thumb = (trackHeight * visible / totalScrollItems).coerceIn(44.dp.toPx(), trackHeight)
@@ -2751,7 +2757,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 }
                                             }
                                         )
-                                    }
+                                    } else Modifier)
                             ) {
                                 val total = birthdayListState.layoutInfo.totalItemsCount.coerceAtLeast(1)
                                 val visible = birthdayListState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
