@@ -62,9 +62,22 @@ class TelegramManager(private val context: Context) {
         tdlibInitExecutor.execute {
             try {
                 File(context.filesDir, "tdlib/files").mkdirs()
+                // Client.create may emit the first authorization update before it returns.
+                // Queue those updates until the Client reference is published; otherwise
+                // handleAuthorization can try to send SetTdlibParameters through a null client.
+                val callbackLock = Any()
+                var clientReady = false
+                val pendingAuthorizationStates = mutableListOf<TdApi.AuthorizationState>()
                 val createdClient = Client.create(Client.ResultHandler { update ->
                     if (update is TdApi.UpdateAuthorizationState) {
-                        handleAuthorization(update.authorizationState, status)
+                        val state = update.authorizationState
+                        val dispatchNow = synchronized(callbackLock) {
+                            if (clientReady) true else {
+                                pendingAuthorizationStates.add(state)
+                                false
+                            }
+                        }
+                        if (dispatchNow) handleAuthorization(state, status)
                     }
                 }, Client.ExceptionHandler { error ->
                     Log.e(TAG, "TDLib update error", error)
@@ -74,6 +87,11 @@ class TelegramManager(private val context: Context) {
                     status("Ошибка Telegram: " + (error.message ?: "неизвестная ошибка"))
                 })
                 client = createdClient
+                val queuedStates = synchronized(callbackLock) {
+                    clientReady = true
+                    pendingAuthorizationStates.toList().also { pendingAuthorizationStates.clear() }
+                }
+                queuedStates.forEach { state -> handleAuthorization(state, status) }
                 status("Запускаем защищённое соединение с Telegram…")
             } catch (error: Throwable) {
                 Log.e(TAG, "TDLib start failed", error)
