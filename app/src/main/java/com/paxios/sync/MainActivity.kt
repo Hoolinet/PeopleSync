@@ -2494,10 +2494,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
                                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                                         // Keep a permanent clear lane for the scrollbar so it never overlays the search field.
-                                        val scrollbarLane = 30.dp
-                                        val buttonWidthTarget = if (showScrollToTop) 44.dp else 0.dp
+                                        val scrollbarLane = 20.dp
+                                        val buttonWidthTarget = if (showScrollToTop) 38.dp else 0.dp
                                         val searchWidth by animateDpAsState(
-                                            targetValue = (maxWidth - scrollbarLane - if (showScrollToTop) 54.dp else 0.dp).coerceAtLeast(150.dp),
+                                            targetValue = (maxWidth - scrollbarLane - if (showScrollToTop) 46.dp else 0.dp).coerceAtLeast(150.dp),
                                             animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
                                             label = "birthdaySearchWidthDp"
                                         )
@@ -2526,9 +2526,9 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             label = "scrollTopButtonAlpha"
                                         )
                                         Surface(
-                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = scrollbarLane + 8.dp).width(buttonWidth).height(44.dp)
+                                            modifier = Modifier.align(androidx.compose.ui.Alignment.CenterEnd).padding(end = scrollbarLane + 6.dp).width(buttonWidth).height(40.dp)
                                                 .alpha(buttonAlpha)
-                                                .clip(RoundedCornerShape(15.dp))
+                                                .clip(RoundedCornerShape(13.dp))
                                                 .then(if (showScrollToTop) Modifier.clickable {
                                                     refreshScope.launch {
                                                         birthdayListState.animateScrollToItem(0)
@@ -2540,7 +2540,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             shadowElevation = if (showScrollToTop && darkTheme) 5.dp else 2.dp
                                         ) {
                                             Box(contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                                Text("↑", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Normal)
+                                                Text("↑", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
                                             }
                                         }
                                     }
@@ -2781,7 +2781,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                     .map { it.size.toFloat() }.average().toFloat().coerceAtLeast(1f)
                                                 val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                                                 val scrollDelta = dragAmount.y * (totalItems.toFloat() * averageItemHeight / trackHeight)
-                                                birthdayListState.scroll { scrollBy(scrollDelta) }
+                                                refreshScope.launch { birthdayListState.scroll { scrollBy(scrollDelta) } }
                                             }
                                         }
                                     )
@@ -2795,12 +2795,12 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             if (scrollbarDragging) {
                                 drawCircle(
                                     color = Color(0xFF78B8FF).copy(alpha = 0.34f),
-                                    radius = 30.dp.toPx(),
+                                    radius = 38.dp.toPx(),
                                     center = Offset(centerX, dragTouchY)
                                 )
                                 drawCircle(
                                     color = Color(0xFFC8E5FF).copy(alpha = 0.22f),
-                                    radius = 21.dp.toPx(),
+                                    radius = 27.dp.toPx(),
                                     center = Offset(centerX, dragTouchY)
                                 )
                             }
@@ -3017,7 +3017,6 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)
                 )
-                }
             }
             val menuInteraction = remember { MutableInteractionSource() }
             val menuPressed by menuInteraction.collectIsPressedAsState()
