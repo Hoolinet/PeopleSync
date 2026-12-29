@@ -75,7 +75,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Navy = Color(0xFF173F75)
 private val Blue = Color(0xFF2457A6)
@@ -2195,24 +2197,47 @@ if (importing || birthdaysImported) {
     Text(etaText, color = uiMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
 }
 if (importResult.isNotBlank()) Text(importResult, color = uiNavy, fontSize = 12.sp)
-val correctionPhoneKey: (String) -> String = { value ->
-    try {
+var dateCorrections by remember { mutableStateOf(emptyList<Pair<Birthday, Birthday>>()) }
+LaunchedEffect(birthdaysImported, pendingBirthdays, phoneBirthdays) {
+    dateCorrections = emptyList()
+    if (!birthdaysImported || pendingBirthdays.isEmpty() || phoneBirthdays.isEmpty()) {
+        return@LaunchedEffect
+    }
+    // Phone-number parsing is CPU-intensive. Do it off the UI thread and only
+    // once per contact; the previous nested filters reparsed the same numbers
+    // O(n²) times during every Compose recomposition, causing repeated ANRs.
+    val calculatedCorrections = withContext(Dispatchers.Default) {
         val util = com.google.i18n.phonenumbers.PhoneNumberUtil.getInstance()
-        val parsed = util.parse(value, Locale.getDefault().country.ifBlank { "RU" })
-        if (util.isValidNumber(parsed)) util.format(parsed, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164) else ""
-    } catch (_: Exception) { "" }
-}
-val dateCorrections = pendingBirthdays.mapNotNull { telegramItem ->
-    val telegramKey = correctionPhoneKey(telegramItem.phone)
-    if (telegramKey.isBlank()) return@mapNotNull null
-    // Do not display or offer a correction if either side contains an ambiguous
-    // duplicate number. The contact writer also independently enforces uniqueness.
-    val telegramMatches = pendingBirthdays.filter { correctionPhoneKey(it.phone) == telegramKey }
-    if (telegramMatches.size != 1) return@mapNotNull null
-    val phoneMatches = phoneBirthdays.filter { correctionPhoneKey(it.phone) == telegramKey }
-    if (phoneMatches.size != 1) return@mapNotNull null
-    val phoneItem = phoneMatches.single()
-    if (phoneItem.date.monthValue == telegramItem.date.monthValue && phoneItem.date.dayOfMonth == telegramItem.date.dayOfMonth) null else phoneItem to telegramItem
+        val region = Locale.getDefault().country.ifBlank { "RU" }
+        fun correctionPhoneKey(value: String): String = try {
+            val parsed = util.parse(value, region)
+            if (util.isValidNumber(parsed)) {
+                util.format(parsed, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164)
+            } else ""
+        } catch (_: Exception) {
+            ""
+        }
+
+        val telegramByPhone = pendingBirthdays.mapNotNull { item ->
+            correctionPhoneKey(item.phone).takeIf { it.isNotBlank() }?.let { it to item }
+        }.groupBy({ it.first }, { it.second })
+        val phoneByPhone = phoneBirthdays.mapNotNull { item ->
+            correctionPhoneKey(item.phone).takeIf { it.isNotBlank() }?.let { it to item }
+        }.groupBy({ it.first }, { it.second })
+
+        telegramByPhone.mapNotNull { (key, telegramMatches) ->
+            // Ambiguous duplicate numbers must never produce an automatic correction.
+            if (telegramMatches.size != 1) return@mapNotNull null
+            val phoneMatches = phoneByPhone[key] ?: return@mapNotNull null
+            if (phoneMatches.size != 1) return@mapNotNull null
+            val telegramItem = telegramMatches.single()
+            val phoneItem = phoneMatches.single()
+            if (phoneItem.date.monthValue == telegramItem.date.monthValue &&
+                phoneItem.date.dayOfMonth == telegramItem.date.dayOfMonth
+            ) null else phoneItem to telegramItem
+        }
+    }
+    dateCorrections = calculatedCorrections
 }
 if (birthdaysImported && dateCorrections.isNotEmpty()) {
     Text("Найдены даты, отличающиеся от телефонной книги: ${dateCorrections.size}", color = uiNavy, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
