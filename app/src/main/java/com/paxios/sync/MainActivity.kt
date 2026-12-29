@@ -3019,6 +3019,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                 )
                 }
             }
+                }
             val menuInteraction = remember { MutableInteractionSource() }
             val menuPressed by menuInteraction.collectIsPressedAsState()
             val menuAlpha by animateFloatAsState(if (menuPressed) 1f else 0.16f, label = "menuAlpha")
