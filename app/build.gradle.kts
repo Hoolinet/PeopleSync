@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 135
-        versionName = "1.70" // Halo only while pressing slim scrollbar thumb
+        versionCode = 136
+        versionName = "1.71" // Smoother slower scrollbar dragging
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
