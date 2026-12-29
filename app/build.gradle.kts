@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 117
-        versionName = "1.52" // Add confirmed birthday correction
+        versionCode = 118
+        versionName = "1.53" // Move startup phonebook and calendar work off main thread
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
