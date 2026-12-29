@@ -327,7 +327,86 @@ class MainActivity : ComponentActivity() {
         return permissions.all { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
     }
 
+    private fun resolveRawContactIndex(entries: List<Birthday>): Map<String, Long> {
+        val wantedPhones = entries.filter { it.phone.isNotBlank() }
+            .mapNotNull { birthday -> normalizePhone(birthday.phone).takeIf { it.isNotBlank() } }
+            .toSet()
+        val contactIdsByPhone = mutableMapOf<String, MutableSet<Long>>()
+        if (wantedPhones.isNotEmpty()) {
+            contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null, null, null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val key = normalizePhone(cursor.getString(1).orEmpty())
+                    if (key in wantedPhones) contactIdsByPhone.getOrPut(key) { linkedSetOf() }.add(cursor.getLong(0))
+                }
+            }
+        }
+        val wantedNames = entries.filter { it.phone.isBlank() }.map { normalize(it.name) }.filter { it.isNotBlank() }.toSet()
+        val contactIdsByName = mutableMapOf<String, MutableSet<Long>>()
+        if (wantedNames.isNotEmpty()) {
+            contentResolver.query(ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+                null, null, null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val key = normalize(cursor.getString(1).orEmpty())
+                    if (key in wantedNames) contactIdsByName.getOrPut(key) { linkedSetOf() }.add(cursor.getLong(0))
+                }
+            }
+        }
+        val contactIds = (contactIdsByPhone.values.flatten() + contactIdsByName.values.flatten()).toSet()
+        if (contactIds.isEmpty()) return emptyMap()
+        val ids = contactIds.toList()
+        val rawByContact = mutableMapOf<Long, MutableList<Pair<Long, Boolean>>>()
+        ids.chunked(800).forEach { chunk ->
+            val marks = chunk.joinToString(",") { "?" }
+            contentResolver.query(ContactsContract.RawContacts.CONTENT_URI,
+                arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.CONTACT_ID, ContactsContract.RawContacts.ACCOUNT_TYPE),
+                "${ContactsContract.RawContacts.DELETED}=0 AND ${ContactsContract.RawContacts.CONTACT_ID} IN ($marks)",
+                chunk.map { it.toString() }.toTypedArray(), null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val accountType = if (cursor.isNull(2)) "" else cursor.getString(2).orEmpty()
+                    rawByContact.getOrPut(cursor.getLong(1)) { mutableListOf() }
+                        .add(cursor.getLong(0) to accountType.isBlank())
+                }
+            }
+        }
+        val rawIds = rawByContact.values.flatten().map { it.first }
+        val birthdayRawIds = mutableSetOf<Long>()
+        rawIds.chunked(800).forEach { chunk ->
+            if (chunk.isEmpty()) return@forEach
+            val marks = chunk.joinToString(",") { "?" }
+            contentResolver.query(ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.Data.RAW_CONTACT_ID, ContactsContract.CommonDataKinds.Event.TYPE,
+                    ContactsContract.CommonDataKinds.Event.LABEL),
+                "${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.Data.RAW_CONTACT_ID} IN ($marks)",
+                arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE) + chunk.map { it.toString() }.toTypedArray(),
+                null)?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val type = cursor.getInt(1)
+                    val label = normalize(cursor.getString(2).orEmpty())
+                    if (type == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ||
+                        label in setOf("birthday", "деньрождения", "деньрожденья", "др")) birthdayRawIds.add(cursor.getLong(0))
+                }
+            }
+        }
+        fun rawFor(contactSet: Set<Long>): Long? {
+            if (contactSet.size != 1) return null
+            return rawByContact[contactSet.first()].orEmpty()
+                .sortedWith(compareByDescending<Pair<Long, Boolean>> { birthdayRawIds.contains(it.first) }
+                    .thenByDescending { it.second })
+                .firstOrNull()?.first
+        }
+        return entries.mapNotNull { item ->
+            val contactSet = if (item.phone.isNotBlank()) {
+                contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
+            } else contactIdsByName[normalize(item.name)].orEmpty()
+            rawFor(contactSet)?.let { birthdayIdentity(item) to it }
+        }.toMap()
+    }
+
     private fun syncBirthdays(entries: List<Birthday>, createCalendar: Boolean, progress: (Int) -> Unit = {}): String {
+        val rawContactIndex = resolveRawContactIndex(entries)
         var contactsAdded = 0
         var contactsSkipped = 0
         var eventsAdded = 0
@@ -335,7 +414,7 @@ class MainActivity : ComponentActivity() {
         var contactsNotFound = 0
         entries.forEachIndexed { index, birthday ->
             progress(((index + 1) * 100 / entries.size.coerceAtLeast(1)).coerceIn(1, 100))
-            val rawId = findUniqueRawContact(birthday)
+            val rawId = rawContactIndex[birthdayIdentity(birthday)] ?: findUniqueRawContact(birthday)
             if (rawId == null) {
                 contactsNotFound++
             } else {
@@ -393,26 +472,45 @@ class MainActivity : ComponentActivity() {
         // between two aggregated contacts sharing the same normalized phone/name.
         if (contactIds.size != 1) return null
         val contactId = contactIds.first()
-        data class WritableRaw(val id: Long, val local: Boolean)
+        data class WritableRaw(val id: Long, val local: Boolean, val hasBirthday: Boolean)
         val writable = mutableListOf<WritableRaw>()
         contentResolver.query(
             ContactsContract.RawContacts.CONTENT_URI,
-            arrayOf(
-                ContactsContract.RawContacts._ID,
-                ContactsContract.RawContacts.ACCOUNT_TYPE
-            ),
+            arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE),
             "${ContactsContract.RawContacts.CONTACT_ID}=? AND ${ContactsContract.RawContacts.DELETED}=0",
-            arrayOf(contactId.toString()),
-            null
+            arrayOf(contactId.toString()), null
         )?.use { cursor ->
             while (cursor.moveToNext()) {
                 val accountType = if (cursor.isNull(1)) "" else cursor.getString(1).orEmpty()
-                writable.add(WritableRaw(cursor.getLong(0), accountType.isBlank()))
+                writable.add(WritableRaw(cursor.getLong(0), accountType.isBlank(), false))
             }
         }
-        // Prefer a device-local raw contact; otherwise try the first account row.
-        // Provider write failures are handled by saveContactBirthday().
-        return writable.sortedByDescending { it.local }.firstOrNull()?.id
+        if (writable.isEmpty()) return null
+        val rawIds = writable.map { it.id }
+        val placeholders = rawIds.joinToString(",") { "?" }
+        val birthdayRawIds = mutableSetOf<Long>()
+        contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data.RAW_CONTACT_ID, ContactsContract.CommonDataKinds.Event.TYPE,
+                ContactsContract.CommonDataKinds.Event.LABEL),
+            "${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.Data.RAW_CONTACT_ID} IN ($placeholders)",
+            arrayOf(ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE) + rawIds.map { it.toString() }.toTypedArray(),
+            null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val type = cursor.getInt(1)
+                val label = normalize(cursor.getString(2).orEmpty())
+                if (type == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ||
+                    label in setOf("birthday", "деньрождения", "деньрожденья", "др")) {
+                    birthdayRawIds.add(cursor.getLong(0))
+                }
+            }
+        }
+        // Update the raw row that actually owns the birthday first. Choosing a
+        // blank device-local row here used to create a duplicate and leave the
+        // original synced birthday (and its old year) untouched.
+        return writable.sortedWith(compareByDescending<WritableRaw> { birthdayRawIds.contains(it.id) }
+            .thenByDescending { it.local }).firstOrNull()?.id
     }
 
     private fun normalizePhone(value: String): String = try {
@@ -424,35 +522,58 @@ class MainActivity : ComponentActivity() {
     private fun replaceContactBirthday(birthday: Birthday): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
         val rawId = findUniqueRawContact(birthday) ?: return false
-        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
-        val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
-            ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
-        var existingId: Long? = null
-        var existingRawDate: String? = null
-        contentResolver.query(ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.Data._ID, ContactsContract.CommonDataKinds.Event.START_DATE),
-            selection, args, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                existingId = cursor.getLong(0)
-                existingRawDate = cursor.getString(1)
+        data class BirthdayRow(val id: Long, val rawDate: String)
+        fun readBirthdayRows(): List<BirthdayRow> {
+            val rows = mutableListOf<BirthdayRow>()
+            contentResolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.Data._ID, ContactsContract.CommonDataKinds.Event.START_DATE,
+                    ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.LABEL),
+                "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?",
+                arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE), null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val type = cursor.getInt(2)
+                    val label = normalize(cursor.getString(3).orEmpty())
+                    if (type == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ||
+                        label in setOf("birthday", "деньрождения", "деньрожденья", "др")) {
+                        rows.add(BirthdayRow(cursor.getLong(0), cursor.getString(1).orEmpty()))
+                    }
+                }
             }
+            return rows
         }
-        val existingDate = existingRawDate?.let { parseBirthdayDate(it) }
+        val existingRows = readBirthdayRows()
+        val existingDate = existingRows.firstNotNullOfOrNull { parseBirthdayDate(it.rawDate) }
         val storedDate = when {
-            birthday.yearKnown -> String.format(Locale.US, "%04d-%02d-%02d", birthday.date.year, birthday.date.monthValue, birthday.date.dayOfMonth)
-            existingDate != null && existingRawDate?.let { birthdayYearKnown(it) } == true ->
-                String.format(Locale.US, "%04d-%02d-%02d", existingDate.year, birthday.date.monthValue, birthday.date.dayOfMonth)
+            birthday.yearKnown -> String.format(Locale.US, "%04d-%02d-%02d",
+                birthday.date.year, birthday.date.monthValue, birthday.date.dayOfMonth)
+            existingDate != null && existingRows.any { birthdayYearKnown(it.rawDate) } ->
+                String.format(Locale.US, "%04d-%02d-%02d", existingDate.year,
+                    birthday.date.monthValue, birthday.date.dayOfMonth)
             else -> String.format(Locale.US, "--%02d-%02d", birthday.date.monthValue, birthday.date.dayOfMonth)
         }
-        val values = ContentValues().apply { put(ContactsContract.CommonDataKinds.Event.START_DATE, storedDate) }
-        return if (existingId != null) {
-            contentResolver.update(ContactsContract.Data.CONTENT_URI, values,
-                "${ContactsContract.Data._ID}=?", arrayOf(existingId.toString())) > 0
+        val values = ContentValues().apply {
+            put(ContactsContract.CommonDataKinds.Event.START_DATE, storedDate)
+        }
+        val writeCount = if (existingRows.isNotEmpty()) {
+            existingRows.sumOf { row ->
+                contentResolver.update(ContactsContract.Data.CONTENT_URI, values,
+                    "${ContactsContract.Data._ID}=?", arrayOf(row.id.toString()))
+            }
         } else {
             values.put(ContactsContract.Data.RAW_CONTACT_ID, rawId)
             values.put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE)
             values.put(ContactsContract.CommonDataKinds.Event.TYPE, ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY)
-            contentResolver.insert(ContactsContract.Data.CONTENT_URI, values) != null
+            if (contentResolver.insert(ContactsContract.Data.CONTENT_URI, values) != null) 1 else 0
+        }
+        if (writeCount <= 0) return false
+
+        // Verify the provider's persisted value instead of trusting an update count.
+        val verified = readBirthdayRows().mapNotNull { parseBirthdayDate(it.rawDate) }
+        return verified.any { saved ->
+            if (birthday.yearKnown) saved == birthday.date
+            else saved.monthValue == birthday.date.monthValue && saved.dayOfMonth == birthday.date.dayOfMonth
         }
     }
 
@@ -461,21 +582,30 @@ class MainActivity : ComponentActivity() {
     // now provides a real year. A day/month-only Telegram value never overwrites an
     // existing phonebook birthday or removes its known year.
     private fun upsertContactBirthday(rawId: Long, birthday: Birthday): Boolean {
-        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
-        val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
-            ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
-        val existingIds = mutableListOf<Long>()
+        data class ExistingBirthdayRow(val id: Long, val type: Int, val label: String)
+        val existingRows = mutableListOf<ExistingBirthdayRow>()
         contentResolver.query(ContactsContract.Data.CONTENT_URI,
-            arrayOf(ContactsContract.Data._ID), selection, args, null)?.use { cursor ->
-            while (cursor.moveToNext()) existingIds.add(cursor.getLong(0))
+            arrayOf(ContactsContract.Data._ID, ContactsContract.CommonDataKinds.Event.TYPE,
+                ContactsContract.CommonDataKinds.Event.LABEL),
+            "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?",
+            arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE), null)?.use { cursor ->
+            while (cursor.moveToNext()) existingRows.add(ExistingBirthdayRow(
+                cursor.getLong(0), cursor.getInt(1), normalize(cursor.getString(2).orEmpty())))
         }
-        if (existingIds.isNotEmpty()) {
+        val birthdayRows = existingRows.filter { row ->
+            row.type == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY ||
+                row.label in setOf("birthday", "деньрождения", "деньрожденья", "др")
+        }
+        if (birthdayRows.isNotEmpty()) {
             if (!birthday.yearKnown) return false
             val values = ContentValues().apply {
                 put(ContactsContract.CommonDataKinds.Event.START_DATE,
                     String.format(Locale.US, "%04d-%02d-%02d", birthday.date.year, birthday.date.monthValue, birthday.date.dayOfMonth))
             }
-            return contentResolver.update(ContactsContract.Data.CONTENT_URI, values, selection, args) > 0
+            return birthdayRows.sumOf { row ->
+                contentResolver.update(ContactsContract.Data.CONTENT_URI, values,
+                    "${ContactsContract.Data._ID}=?", arrayOf(row.id.toString()))
+            } > 0
         }
         val values = ContentValues().apply {
             put(ContactsContract.Data.RAW_CONTACT_ID, rawId)
@@ -1359,6 +1489,7 @@ private fun PeopleSyncScreen(
                     stopAfterPause = false
                     scanStopped = true
                     pendingBirthdays = found
+                    pendingTransferVisible = found.isNotEmpty()
                     updateTelegramBirthdayDifferences(found)
                     birthdaysImported = false
                     calendarOfferVisible = false
@@ -1368,6 +1499,7 @@ private fun PeopleSyncScreen(
                 }
                 scanProgressText = "Пауза: можно перенести найденные даты или продолжить."
                 pendingBirthdays = found
+                pendingTransferVisible = found.isNotEmpty()
                 updateTelegramBirthdayDifferences(found)
                 birthdaysImported = false
                 calendarOfferVisible = false
@@ -1583,6 +1715,13 @@ private fun PeopleSyncScreen(
         }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
             val contentScrollState = rememberScrollState()
+            LaunchedEffect(activePage, scanPaused, scanStopped, pendingTransferVisible, pendingBirthdays.size) {
+                if (activePage == "sync" && (scanPaused || scanStopped) &&
+                    pendingTransferVisible && pendingBirthdays.isNotEmpty() && !birthdaysImported) {
+                    kotlinx.coroutines.delay(300)
+                    contentScrollState.animateScrollTo(contentScrollState.maxValue)
+                }
+            }
             Column(
                 Modifier.fillMaxSize()
                     .pointerInput(activePage) {
@@ -1983,7 +2122,13 @@ private fun PeopleSyncScreen(
                                         onClick = {
                                             importing = true; importProgress = 0; importStartedAt = System.currentTimeMillis(); importResult = ""
                                             Thread {
-                                                val resultText = sync(pendingBirthdays, false) { value -> mainHandler.post { importProgress = value } }
+                                                var lastShownProgress = -1
+                                                val resultText = sync(pendingBirthdays, false) { value ->
+                                                    if (value == 100 || value >= lastShownProgress + 2) {
+                                                        lastShownProgress = value
+                                                        mainHandler.post { importProgress = value }
+                                                    }
+                                                }
                                                 mainHandler.post {
                                                     importing = false; importProgress = 100; birthdaysImported = true
                                                     pendingTransferVisible = false
@@ -2329,7 +2474,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     }
                                     if (person.phone.isNotBlank()) Text(person.phone, color = textColor, fontSize = 12.sp)
                                     if (person.dateChosen) {
-                                        Text(if (person.yearKnown) next.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))) else person.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = textColor, fontSize = 13.sp)
+                                        Text(if (person.yearKnown) person.date.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))) else person.date.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))), color = textColor, fontSize = 13.sp)
                                     } else {
                                         Text("Нужно выбрать дату рождения", color = if (darkTheme) Color(0xFFFFD18A) else Color(0xFF9A5A00), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                     }
@@ -2385,21 +2530,28 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 Text("В Telegram: " + telegramDate.format(DateTimeFormatter.ofPattern(telegramDatePattern, Locale("ru"))), color = textColor, fontSize = 13.sp)
                                                 Spacer(Modifier.height(10.dp))
                                                 Button(
+                                                    enabled = !correctingBirthday,
                                                     onClick = {
-                                                        val success = updateContactBirthday(telegramBirthday)
-                                                        if (success) {
-                                                            refreshBirthdaysAndDetectChanges()
-                                                            telegramBirthdayDates = telegramBirthdayDates - personKey
-                                                            acceptedTelegramDates = acceptedTelegramDates - personKey
-                                                            telegramDecisionPrefs.edit().remove(personKey).apply()
-                                                            Toast.makeText(context, "Дата обновлена в телефонной книге и списке.", Toast.LENGTH_LONG).show()
-                                                        } else {
-                                                            Toast.makeText(context, "Не удалось изменить дату в контакте. Проверьте разрешение на запись контактов.", Toast.LENGTH_LONG).show()
-                                                        }
+                                                        correctingBirthday = true
+                                                        Thread {
+                                                            val success = updateContactBirthday(telegramBirthday)
+                                                            mainHandler.post {
+                                                                correctingBirthday = false
+                                                                if (success) {
+                                                                    telegramBirthdayDates = telegramBirthdayDates - personKey
+                                                                    acceptedTelegramDates = acceptedTelegramDates - personKey
+                                                                    telegramDecisionPrefs.edit().remove(personKey).apply()
+                                                                    refreshBirthdaysAndDetectChanges()
+                                                                    Toast.makeText(context, "Дата рождения сохранена и проверена в контакте.", Toast.LENGTH_LONG).show()
+                                                                } else {
+                                                                    Toast.makeText(context, "Не удалось подтвердить сохранение даты. Контакт не изменён.", Toast.LENGTH_LONG).show()
+                                                                }
+                                                            }
+                                                        }.start()
                                                     },
                                                     modifier = Modifier.fillMaxWidth(),
                                                     shape = RoundedCornerShape(14.dp)
-                                                ) { Text("Обновить по данным Telegram") }
+                                                ) { Text(if (correctingBirthday) "Обновляем…" else "Обновить по данным Telegram") }
                                                 OutlinedButton(
                                                     onClick = {
                                                         acceptedTelegramDates = acceptedTelegramDates + (personKey to telegramDate)
