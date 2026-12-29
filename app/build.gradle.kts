@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 124
-        versionName = "1.59" // Persist untransferred birthday results with dismissible transfer prompt
+        versionCode = 125
+        versionName = "1.60" // Fix Telegram birthday correction, pause auto-scroll and faster transfer progress
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
