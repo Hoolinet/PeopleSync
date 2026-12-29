@@ -1067,47 +1067,67 @@ private fun PeopleSyncScreen(
     val latestPhoneBirthdays by rememberUpdatedState(phoneBirthdays)
     val latestImporting by rememberUpdatedState(importing)
 
+    // Contact providers can be slow on large Samsung/OEM address books.
+    // Never query Contacts or reconcile snapshots on the Android main thread.
+    val birthdayRefreshRunning = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     fun refreshBirthdaysAndDetectChanges() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
-        val refreshed = loadPhoneBirthdays()
-        val snapshot = birthdaySnapshotPrefs.getString("snapshot", null)
-        if (snapshot == null) {
-            val initial = JSONArray()
-            refreshed.forEach { item ->
-                initial.put(JSONObject().put("key", birthdayIdentity(item)).put("date", item.date.toString()))
+        if (!birthdayRefreshRunning.compareAndSet(false, true)) return
+        val importingAtStart = latestImporting
+        val pendingAtStart = pendingCalendarChanges
+        Thread({
+            try {
+                val refreshed = loadPhoneBirthdays()
+                val snapshot = birthdaySnapshotPrefs.getString("snapshot", null)
+                var changed = emptyList<Birthday>()
+                var merged = pendingAtStart
+                if (snapshot == null) {
+                    val initial = JSONArray()
+                    refreshed.forEach { item ->
+                        initial.put(JSONObject().put("key", birthdayIdentity(item)).put("date", item.date.toString()))
+                    }
+                    birthdaySnapshotPrefs.edit().putString("snapshot", initial.toString()).apply()
+                } else if (!importingAtStart) {
+                    val previous = runCatching { JSONArray(snapshot) }.getOrDefault(JSONArray())
+                    val oldDates = mutableMapOf<String, String>()
+                    for (i in 0 until previous.length()) {
+                        val row = previous.optJSONObject(i) ?: continue
+                        oldDates[row.optString("key")] = row.optString("date")
+                    }
+                    changed = refreshed.filter { item ->
+                        val key = birthdayIdentity(item)
+                        val oldDate = oldDates[key]
+                        val isChanged = oldDate != null && runCatching { LocalDate.parse(oldDate) }.getOrNull()?.let { old ->
+                            old.monthValue != item.date.monthValue || old.dayOfMonth != item.date.dayOfMonth
+                        } == true
+                        isChanged && !calendarChangeDismissedPrefs.getBoolean("\${key}|\${item.date}", false)
+                    }
+                    if (changed.isNotEmpty()) {
+                        merged = pendingAtStart.filterNot { old -> changed.any { birthdayIdentity(it) == birthdayIdentity(old) } } + changed
+                        val array = JSONArray()
+                        merged.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
+                        calendarPendingPrefs.edit().putString("items", array.toString()).apply()
+                    }
+                    val updated = JSONArray()
+                    refreshed.forEach { item ->
+                        updated.put(JSONObject().put("key", birthdayIdentity(item)).put("date", item.date.toString()))
+                    }
+                    birthdaySnapshotPrefs.edit().putString("snapshot", updated.toString()).apply()
+                }
+                mainHandler.post {
+                    phoneBirthdays = refreshed
+                    if (changed.isNotEmpty()) {
+                        calendarChanges = changed
+                        pendingCalendarChanges = merged
+                        showCalendarChanges = true
+                    }
+                    birthdayRefreshRunning.set(false)
+                }
+            } catch (error: Throwable) {
+                android.util.Log.e("PeopleSync", "Phonebook refresh failed", error)
+                mainHandler.post { birthdayRefreshRunning.set(false) }
             }
-            birthdaySnapshotPrefs.edit().putString("snapshot", initial.toString()).apply()
-        } else if (!latestImporting) {
-            val previous = runCatching { JSONArray(snapshot) }.getOrDefault(JSONArray())
-            val oldDates = mutableMapOf<String, String>()
-            for (i in 0 until previous.length()) {
-                val row = previous.optJSONObject(i) ?: continue
-                oldDates[row.optString("key")] = row.optString("date")
-            }
-            val changed = refreshed.filter { item ->
-                val key = birthdayIdentity(item)
-                val oldDate = oldDates[key]
-                val isChanged = oldDate != null && runCatching { LocalDate.parse(oldDate) }.getOrNull()?.let { old ->
-                    old.monthValue != item.date.monthValue || old.dayOfMonth != item.date.dayOfMonth
-                } == true
-                isChanged && !calendarChangeDismissedPrefs.getBoolean("$key|${item.date}", false)
-            }
-            if (changed.isNotEmpty()) {
-                calendarChanges = changed
-                val merged = pendingCalendarChanges.filterNot { old -> changed.any { birthdayIdentity(it) == birthdayIdentity(old) } } + changed
-                pendingCalendarChanges = merged
-                val array = JSONArray()
-                merged.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
-                calendarPendingPrefs.edit().putString("items", array.toString()).apply()
-                showCalendarChanges = true
-            }
-            val updated = JSONArray()
-            refreshed.forEach { item ->
-                updated.put(JSONObject().put("key", birthdayIdentity(item)).put("date", item.date.toString()))
-            }
-            birthdaySnapshotPrefs.edit().putString("snapshot", updated.toString()).apply()
-        }
-        phoneBirthdays = refreshed
+        }, "PeopleSync-phonebook-refresh").start()
     }
     val contactRefreshRunnable = remember {
         Runnable { refreshBirthdaysAndDetectChanges() }
@@ -1146,7 +1166,11 @@ private fun PeopleSyncScreen(
     }
     LaunchedEffect(phoneBirthdays, hasReadCalendarPermission) {
         if (hasReadCalendarPermission) {
-            calendarReminderStatuses = loadCalendarReminderStatuses(phoneBirthdays)
+            val requestedBirthdays = phoneBirthdays
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                loadCalendarReminderStatuses(requestedBirthdays)
+            }
+            if (requestedBirthdays == phoneBirthdays) calendarReminderStatuses = result
         }
     }
     // Do not initialize TDLib during Activity startup. Its native library can
