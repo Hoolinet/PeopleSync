@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 131
-        versionName = "1.66" // Refined scrollbar thumb and birthday-first menu
+        versionCode = 132
+        versionName = "1.67" // Lower scrollbar and blue light-theme search outline
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
