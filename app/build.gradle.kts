@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 145
-        versionName = "1.80" // Top-only responsive pull-to-refresh
+        versionCode = 146
+        versionName = "1.81" // One startup refresh and manual pull-to-refresh
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
