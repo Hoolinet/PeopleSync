@@ -2768,13 +2768,13 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 if (scrollbarHaloAlpha > 0f) {
                                     val thumbCenter = Offset(size.width / 2f, top + thumbHeight / 2f)
                                     drawCircle(
-                                        color = uiBlue.copy(alpha = 0.20f * scrollbarHaloAlpha),
-                                        radius = 19.dp.toPx(),
+                                        color = uiBlue.copy(alpha = 0.26f * scrollbarHaloAlpha),
+                                        radius = 27.dp.toPx(),
                                         center = thumbCenter
                                     )
                                     drawCircle(
-                                        color = Color.White.copy(alpha = 0.22f * scrollbarHaloAlpha),
-                                        radius = 12.dp.toPx(),
+                                        color = Color.White.copy(alpha = 0.28f * scrollbarHaloAlpha),
+                                        radius = 17.dp.toPx(),
                                         center = thumbCenter
                                     )
                                 }
