@@ -2515,7 +2515,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         trailingIcon = {
                                             if (birthdaySearch.isNotBlank()) {
                                                 TextButton(onClick = { birthdaySearch = "" }) { Text("Очистить") }
-                                            },
+                                            }
+                                        },
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedBorderColor = uiBlue,
                                             unfocusedBorderColor = uiBlue.copy(alpha = 0.78f),
