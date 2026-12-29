@@ -2752,6 +2752,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             Canvas(
                                 modifier = Modifier
                                     .align(androidx.compose.ui.Alignment.CenterEnd)
+                                    .offset(x = 3.dp)
                                     .width(16.dp)
                                     .fillMaxHeight()
                                     .padding(top = 76.dp, bottom = 8.dp)
@@ -2854,8 +2855,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 }
                                 drawRoundRect(
                                     color = uiBlue.copy(alpha = 0.82f),
-                                    topLeft = Offset(size.width / 2f - 4.dp.toPx(), top),
-                                    size = Size(8.dp.toPx(), thumbHeight.coerceAtLeast(44.dp.toPx())),
+                                    topLeft = Offset(size.width / 2f - 3.dp.toPx(), top),
+                                    size = Size(6.dp.toPx(), thumbHeight.coerceAtLeast(44.dp.toPx())),
                                     cornerRadius = CornerRadius(6.dp.toPx())
                                 )
                             }
