@@ -1168,128 +1168,100 @@ private fun PeopleSyncScreen(
                     Text("People Sync", color = Navy, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text("Важные события рядом", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
                     Spacer(Modifier.height(34.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                            Text("Бесплатная версия", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                            Text("С рекламой", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                            Spacer(Modifier.height(14.dp))
-                            OutlinedButton(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                Text("Скоро")
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                            Text("PREMIUM", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Полный доступ", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-                            Text("Без рекламы · По персональному ключу", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                            Spacer(Modifier.height(14.dp))
-                            Button(onClick = { licenseScreen = true; licenseError = "" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                Text("Активировать Premium")
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Text("Выберите способ доступа", color = Muted, fontSize = 11.sp)
-                }
-            }
-            if (licenseScreen) {
-                AlertDialog(
-                    onDismissRequest = { licenseScreen = false; licenseInput = ""; licenseError = "" },
-                    title = {
-                        Text(
-                            "Активация Premium",
+                    if (!licenseScreen) {
+                        Card(
                             modifier = Modifier.fillMaxWidth(),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
-                    },
-                    text = {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                         ) {
-                            Text(
-                                "Введите персональный ключ доступа.",
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            OutlinedTextField(
-                                value = licenseInput,
-                                onValueChange = { licenseInput = it.uppercase(Locale.ROOT); licenseError = "" },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
-                                placeholder = {
-                                    Text(
-                                        "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                visualTransformation = PasswordVisualTransformation(),
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            if (licenseError.isNotBlank()) {
-                                Text(
-                                    licenseError,
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text("Бесплатная версия", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text("С рекламой", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                                Spacer(Modifier.height(14.dp))
+                                OutlinedButton(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                    Text("Скоро")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text("PREMIUM", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Полный доступ", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
+                                Text("Без рекламы · По персональному ключу", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                Spacer(Modifier.height(14.dp))
+                                Button(onClick = {
+                                    licenseInput = ""
+                                    licenseError = ""
+                                    licenseScreen = true
+                                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                                    Text("Активировать Premium")
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text("Выберите способ доступа", color = Muted, fontSize = 11.sp)
+                    } else {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                                Text("Активация Premium", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(12.dp))
+                                Text("Введите персональный ключ доступа.", color = Muted, fontSize = 14.sp)
+                                Spacer(Modifier.height(16.dp))
+                                OutlinedTextField(
+                                    value = licenseInput,
+                                    onValueChange = { licenseInput = it.uppercase(Locale.ROOT); licenseError = "" },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
+                                    placeholder = { Text("XXXXX-XXXXX-XXXXX-XXXXX-XXXXX", maxLines = 1, softWrap = false, fontSize = 11.sp) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    shape = RoundedCornerShape(12.dp)
                                 )
+                                if (licenseError.isNotBlank()) {
+                                    Text(licenseError, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                                }
+                                Spacer(Modifier.height(16.dp))
+                                Button(
+                                    onClick = {
+                                        val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
+                                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                            .digest(normalized.toByteArray(Charsets.UTF_8))
+                                            .joinToString("") { "%02x".format(it) }
+                                        if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
+                                            licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
+                                            premiumActivated = true
+                                            licenseScreen = false
+                                            licenseInput = ""
+                                        } else {
+                                            licenseError = "Ключ не распознан. Проверьте ввод."
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("Активировать") }
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("Назад") }
                             }
                         }
-                    },
-                    confirmButton = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" },
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.65f))
-                            ) {
-                                Text("Назад", color = Blue)
-                            }
-                            Button(
-                                onClick = {
-                                    val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
-                                    val digest = java.security.MessageDigest.getInstance("SHA-256")
-                                        .digest(normalized.toByteArray(Charsets.UTF_8))
-                                        .joinToString("") { "%02x".format(it) }
-                                    if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
-                                        licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
-                                        premiumActivated = true
-                                        licenseScreen = false
-                                        licenseInput = ""
-                                    } else {
-                                        licenseError = "Ключ не распознан. Проверьте ввод."
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("Активировать")
-                            }
-                        }
-                    },
-                    dismissButton = {}
-                )
+                    }
+                }
             }
         }
         return
