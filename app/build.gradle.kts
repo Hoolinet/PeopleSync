@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 147
-        versionName = "1.82" // Observe external phonebook changes
+        versionCode = 148
+        versionName = "1.83" // Natural pull gesture and scrollbar tracking
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
