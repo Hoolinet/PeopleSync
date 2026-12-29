@@ -2368,10 +2368,12 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                     )
                     val birthdayPullConnection = remember(activePage, birthdayRefreshing) {
                         object : NestedScrollConnection {
-                            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                                // Observe the unconsumed downward drag from the list's parent.
-                                // This reliably activates only when the list is already at its top.
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                // Intercept the downward gesture before LazyColumn can consume it.
+                                // At the top edge this makes pull-to-refresh respond from the first
+                                // movement, without requiring an initial scroll/nudge of the list.
                                 if (activePage == "birthdays" && !birthdayRefreshing &&
+                                    source == NestedScrollSource.UserInput &&
                                     available.y > 0f && !birthdayListState.canScrollBackward) {
                                     pullDistance.floatValue = (pullDistance.floatValue + available.y).coerceAtMost(180f)
                                     return Offset(0f, available.y)
@@ -2757,7 +2759,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 // Use incremental, damped scrolling instead of jumping to an item index.
                                                 // This keeps the list movement proportional and much smoother under the finger.
                                                 refreshScope.launch {
-                                                    birthdayListState.scrollBy(dragAmount.y * 0.78f)
+                                                    birthdayListState.scrollBy(dragAmount.y * 1.65f)
                                                 }
                                             }
                                         )
