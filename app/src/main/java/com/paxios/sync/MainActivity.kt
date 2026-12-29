@@ -424,7 +424,7 @@ class MainActivity : ComponentActivity() {
     private fun replaceContactBirthday(birthday: Birthday): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
         val rawId = findUniqueRawContact(birthday) ?: return false
-        val selection = "\${ContactsContract.Data.RAW_CONTACT_ID}=? AND \${ContactsContract.Data.MIMETYPE}=? AND \${ContactsContract.CommonDataKinds.Event.TYPE}=?"
+        val selection = "${ContactsContract.Data.RAW_CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=? AND ${ContactsContract.CommonDataKinds.Event.TYPE}=?"
         val args = arrayOf(rawId.toString(), ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
             ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY.toString())
         var existingId: Long? = null
@@ -447,7 +447,7 @@ class MainActivity : ComponentActivity() {
         val values = ContentValues().apply { put(ContactsContract.CommonDataKinds.Event.START_DATE, storedDate) }
         return if (existingId != null) {
             contentResolver.update(ContactsContract.Data.CONTENT_URI, values,
-                "\${ContactsContract.Data._ID}=?", arrayOf(existingId.toString())) > 0
+                "${ContactsContract.Data._ID}=?", arrayOf(existingId.toString())) > 0
         } else {
             values.put(ContactsContract.Data.RAW_CONTACT_ID, rawId)
             values.put(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE)
