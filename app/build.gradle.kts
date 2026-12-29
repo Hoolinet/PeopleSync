@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 116
-        versionName = "1.51" // Synchronize TDLib startup callback
+        versionCode = 117
+        versionName = "1.52" // Add confirmed birthday correction
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
