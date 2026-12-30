@@ -2723,8 +2723,13 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             (pullDistance.floatValue > 0f || birthdayRefreshing || birthdayRefreshNotice != null)
                         if (showRefreshHeader) {
                             Box(
-                                modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
-                                    .fillMaxWidth().height(if (birthdayRefreshing || birthdayRefreshNotice != null) 54.dp else pullIndicatorHeight),
+                                modifier = Modifier
+                                    .align(androidx.compose.ui.Alignment.TopCenter)
+                                    // The birthday content starts directly at the intro card.
+                                    // Lift the refresh indicator into the clear gap below the app title.
+                                    .offset(y = (-62).dp)
+                                    .fillMaxWidth()
+                                    .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 54.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
                                 if (birthdayRefreshing || birthdayRefreshNotice == null) {
