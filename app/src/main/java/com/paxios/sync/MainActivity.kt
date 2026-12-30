@@ -1458,20 +1458,22 @@ private fun PeopleSyncScreen(
         }
     }
 
-    val calendarRefreshRunning = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    var calendarRefreshGeneration by remember { mutableStateOf(0) }
     fun refreshCalendarReminderStatuses() {
-        if (!hasReadCalendarPermission || !calendarRefreshRunning.compareAndSet(false, true)) return
+        if (!hasReadCalendarPermission) return
+        calendarRefreshGeneration += 1
+        val generation = calendarRefreshGeneration
         val requestedBirthdays = phoneBirthdays
         Thread({
             try {
                 val result = loadCalendarReminderStatuses(requestedBirthdays)
                 mainHandler.post {
-                    if (requestedBirthdays == phoneBirthdays) calendarReminderStatuses = result
-                    calendarRefreshRunning.set(false)
+                    if (generation == calendarRefreshGeneration && requestedBirthdays == phoneBirthdays) {
+                        calendarReminderStatuses = result
+                    }
                 }
             } catch (error: Throwable) {
                 android.util.Log.e("PeopleSync", "Calendar reminder refresh failed", error)
-                mainHandler.post { calendarRefreshRunning.set(false) }
             }
         }, "PeopleSync-calendar-refresh").start()
     }
@@ -2709,6 +2711,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                         calendarActionScope.launch {
                                                             val success = withContext(Dispatchers.IO) { updateCalendarBirthday(target) }
                                                             if (success) {
+                                                                calendarReminderStatuses = calendarReminderStatuses + (personKey to true)
                                                                 pendingCalendarChanges = pendingCalendarChanges.filterNot { birthdayIdentity(it) == personKey }
                                                                 val array = JSONArray()
                                                                 pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
@@ -3001,6 +3004,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                     cancelCalendarBirthdayReminder(context.contentResolver, birthdayToCancel)
                                                 }
                                                 if (success) {
+                                                    calendarReminderStatuses = calendarReminderStatuses + (birthdayIdentity(birthdayToCancel) to false)
                                                     refreshCalendarReminderStatuses()
                                                     Toast.makeText(context, "Напоминание отменено.", Toast.LENGTH_LONG).show()
                                                 } else {
