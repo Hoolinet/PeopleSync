@@ -2727,14 +2727,14 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .align(androidx.compose.ui.Alignment.TopCenter)
                                     // The birthday content starts directly at the intro card.
                                     // Lift the refresh indicator into the clear gap below the app title.
-                                    .offset(y = (-62).dp)
+                                    .offset(y = (-38).dp)
                                     .fillMaxWidth()
                                     .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 54.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
                                 if (birthdayRefreshing || birthdayRefreshNotice == null) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(23.dp),
+                                        modifier = Modifier.size(20.dp),
                                         color = if (darkTheme) Color.White else uiBlue,
                                         strokeWidth = 2.2.dp
                                     )
