@@ -2824,8 +2824,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF3E0)
                                         },
                                         shape = RoundedCornerShape(18.dp),
-                                        tonalElevation = 1.dp,
-                                        modifier = Modifier.offset(y = 26.dp)
+                                        tonalElevation = 1.dp
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
