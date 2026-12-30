@@ -2823,20 +2823,28 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         } else {
                                             if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF3E0)
                                         },
-                                        shape = RoundedCornerShape(18.dp),
-                                        tonalElevation = 1.dp
+                                        shape = RoundedCornerShape(14.dp),
+                                        tonalElevation = 0.dp
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
                                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                         ) {
                                             Text(
                                                 if (birthdayRefreshNotice == "Данные обновлены") "✓" else "!",
                                                 color = if (birthdayRefreshNotice == "Данные обновлены") Color(0xFF2E9D50) else uiBlue,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.sp,
+                                                lineHeight = 12.sp
                                             )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(birthdayRefreshNotice.orEmpty(), color = uiNavy, fontSize = 12.sp)
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                birthdayRefreshNotice.orEmpty(),
+                                                color = uiNavy,
+                                                fontSize = 10.sp,
+                                                lineHeight = 12.sp,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
