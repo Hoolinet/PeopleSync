@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 151
-        versionName = "1.83" // Natural pull gesture and scrollbar tracking
+        versionCode = 152
+        versionName = "1.87" // User guide overview and Telegram auth focus
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
