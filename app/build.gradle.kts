@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 164
-        versionName = "1.99" // Refresh notice spacing and repeated-pull guard
+        versionCode = 165
+        versionName = "1.100" // Compact refresh notice in indicator slot
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
