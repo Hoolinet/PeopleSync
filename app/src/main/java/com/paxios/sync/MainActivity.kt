@@ -2727,9 +2727,9 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .align(androidx.compose.ui.Alignment.TopCenter)
                                     // The birthday content starts directly at the intro card.
                                     // Lift the refresh indicator into the clear gap below the app title.
-                                    .offset(y = (-38).dp)
+                                    .offset(y = if (birthdayRefreshNotice != null) (-10).dp else (-38).dp)
                                     .fillMaxWidth()
-                                    .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 54.dp else pullIndicatorHeight),
+                                    .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 44.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
                                 if (birthdayRefreshing || birthdayRefreshNotice == null) {
@@ -2771,7 +2771,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         tonalElevation = 1.dp
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                                             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                         ) {
                                             Text(
