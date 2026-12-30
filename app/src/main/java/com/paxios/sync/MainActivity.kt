@@ -1059,7 +1059,7 @@ private fun PeopleSyncScreen(
     }
 
     val betaBuild = BuildConfig.APPLICATION_ID.endsWith(".beta")
-    val licensePrefs = remember {
+    val betaLicenseScope = rememberCoroutineScope()\n    var betaActivating by remember { mutableStateOf(false) }\n    val licensePrefs = remember {
         context.getSharedPreferences(
             if (betaBuild) "people_sync_beta_license" else "people_sync_license",
             android.content.Context.MODE_PRIVATE
@@ -1144,31 +1144,42 @@ private fun PeopleSyncScreen(
                                 Button(
                                     onClick = {
                                         val normalized = licenseInput.trim().uppercase(Locale.ROOT).replace(" ", "")
-                                        val digest = java.security.MessageDigest.getInstance("SHA-256")
-                                            .digest(normalized.toByteArray(Charsets.UTF_8))
-                                            .joinToString("") { "%02x".format(it) }
-                                        val expectedDigest = if (betaBuild)
-                                            "419a8c8c0b50acfbe51695142037a0201ac6381b303011890c4fde3ada9c4a9d"
-                                        else
-                                            "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8"
-                                        if (digest == expectedDigest) {
-                                            if (betaBuild) {
-                                                val expiresAt = java.time.ZonedDateTime.now().plusDays(30).toInstant().toEpochMilli()
-                                                licensePrefs.edit().putLong("beta_expires_at", expiresAt).apply()
-                                            } else {
+                                        if (betaBuild) {
+                                            if (!betaActivating) {
+                                                betaActivating = true
+                                                licenseError = ""
+                                                betaLicenseScope.launch {
+                                                    val result = activateBetaLicense(context, normalized)
+                                                    betaActivating = false
+                                                    if (result.success && result.expiresAtMillis > System.currentTimeMillis()) {
+                                                        licensePrefs.edit().putLong("beta_expires_at", result.expiresAtMillis).apply()
+                                                        premiumActivated = true
+                                                        licenseScreen = false
+                                                        licenseInput = ""
+                                                    } else {
+                                                        licenseError = result.error.ifBlank { "Ключ не распознан. Проверьте ввод." }
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                                .digest(normalized.toByteArray(Charsets.UTF_8))
+                                                .joinToString("") { "%02x".format(it) }
+                                            if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
                                                 licensePrefs.edit().putBoolean("premium_activated", true)
                                                     .putString("activated_version", BuildConfig.VERSION_NAME).apply()
+                                                premiumActivated = true
+                                                licenseScreen = false
+                                                licenseInput = ""
+                                            } else {
+                                                licenseError = "Ключ не распознан. Проверьте ввод."
                                             }
-                                            premiumActivated = true
-                                            licenseScreen = false
-                                            licenseInput = ""
-                                        } else {
-                                            licenseError = "Ключ не распознан. Проверьте ввод."
                                         }
                                     },
+                                    enabled = !betaActivating,
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(12.dp)
-                                ) { Text("Активировать") }
+                                ) { Text(if (betaActivating) "Проверяем ключ…" else "Активировать") }
                                 Spacer(Modifier.height(8.dp))
                                 OutlinedButton(
                                     onClick = { licenseScreen = false; licenseInput = ""; licenseError = "" },
