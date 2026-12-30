@@ -1293,6 +1293,16 @@ private fun PeopleSyncScreen(
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
     var birthdayRefreshProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var birthdayRefreshStage by remember { mutableIntStateOf(0) }
+    LaunchedEffect(birthdayRefreshing, birthdayRefreshStage) {
+        while (birthdayRefreshing) {
+            val ceiling = if (birthdayRefreshStage == 0) 0.68f else 0.93f
+            if (birthdayRefreshProgress < ceiling) {
+                birthdayRefreshProgress = (birthdayRefreshProgress + 0.006f).coerceAtMost(ceiling)
+            }
+            kotlinx.coroutines.delay(90L)
+        }
+    }
     var birthdayRefreshNotice by remember { mutableStateOf<String?>(null) }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -2414,17 +2424,19 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             override suspend fun onPreFling(available: Velocity): Velocity {
                                 if (pullDistance.floatValue >= 90f && !birthdayRefreshing) {
                                     birthdayRefreshing = true
-                                    birthdayRefreshProgress = 0.08f
+                                    birthdayRefreshProgress = 0.02f
+                                    birthdayRefreshStage = 0
                                     birthdayRefreshNotice = "Обновляем телефонную книгу и календарь…"
                                     refreshBirthdaysAndDetectChanges { contactsUpdated ->
                                         refreshScope.launch {
                                             try {
                                                 if (!contactsUpdated) throw IllegalStateException("Contacts refresh failed")
-                                                birthdayRefreshProgress = 0.72f
+                                                birthdayRefreshProgress = maxOf(birthdayRefreshProgress, 0.72f)
+                                                birthdayRefreshStage = 1
                                                 hasReadCalendarPermission =
                                                     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
                                                 if (hasReadCalendarPermission) {
-                                                    birthdayRefreshProgress = 0.84f
+                                                    birthdayRefreshProgress = maxOf(birthdayRefreshProgress, 0.74f)
                                                     val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                         loadCalendarReminderStatuses(phoneBirthdays)
                                                     }
@@ -2732,7 +2744,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .align(androidx.compose.ui.Alignment.TopCenter)
                                     // The birthday content starts directly at the intro card.
                                     // Lift the refresh indicator into the clear gap below the app title.
-                                    .offset(y = (-58).dp)
+                                    .offset(y = (-92).dp)
                                     .fillMaxWidth()
                                     .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 34.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
@@ -2754,8 +2766,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         label = "birthdayRefreshFill"
                                     )
                                     val activeColor = if (darkTheme) Color(0xFFEAF4FF) else uiBlue
-                                    Canvas(modifier = Modifier.width(184.dp).height(10.dp)) {
-                                        val borderWidth = 1.dp.toPx()
+                                    Canvas(modifier = Modifier.width(184.dp).height(5.dp)) {
+                                        val borderWidth = 0.7.dp.toPx()
                                         val outerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
                                         drawRoundRect(
                                             color = if (darkTheme) Color(0xFF91BCEB) else Color(0xFF527DBB),
