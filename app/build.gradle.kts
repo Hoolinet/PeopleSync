@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 152
-        versionName = "1.87" // User guide overview and Telegram auth focus
+        versionCode = 153
+        versionName = "1.88" // Place refresh indicator in header gap
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
