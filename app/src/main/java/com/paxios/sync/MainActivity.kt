@@ -1059,7 +1059,8 @@ private fun PeopleSyncScreen(
     }
 
     val betaBuild = BuildConfig.APPLICATION_ID.endsWith(".beta")
-    val betaLicenseScope = rememberCoroutineScope()\n    var betaActivating by remember { mutableStateOf(false) }\n    val licensePrefs = remember {
+    val betaLicenseScope = rememberCoroutineScope()
+    var betaActivating by remember { mutableStateOf(false) }\n    val licensePrefs = remember {
         context.getSharedPreferences(
             if (betaBuild) "people_sync_beta_license" else "people_sync_license",
             android.content.Context.MODE_PRIVATE
