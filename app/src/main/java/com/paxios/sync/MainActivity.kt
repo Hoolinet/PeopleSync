@@ -2427,10 +2427,13 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 birthdayRefreshNotice = "Не удалось обновить данные"
                                                 Toast.makeText(context, "Не удалось обновить данные", Toast.LENGTH_SHORT).show()
                                             } finally {
-                                                pullDistance.floatValue = 0f
+                                                // Keep the list gently displaced while the result
+                                                // message is visible, then return it smoothly.
                                                 birthdayRefreshing = false
+                                                pullDistance.floatValue = 54f * context.resources.displayMetrics.density
                                                 kotlinx.coroutines.delay(2200L)
                                                 birthdayRefreshNotice = null
+                                                pullDistance.floatValue = 0f
                                             }
                                         }
                                     }
@@ -2458,45 +2461,6 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 .graphicsLayer { translationY = pullDistance.floatValue },
                             contentPadding = PaddingValues(bottom = 16.dp)
                         ) {
-                        if (birthdayRefreshNotice != null) {
-                            item(key = "birthday_refresh_notice") {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
-                                    color = if (birthdayRefreshing) uiCard else if (birthdayRefreshNotice == "Данные обновлены") {
-                                        if (darkTheme) Color(0xFF203D36) else Color(0xFFE7F5E9)
-                                    } else {
-                                        if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF3E0)
-                                    },
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                                    ) {
-                                        if (birthdayRefreshing) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp,
-                                                color = uiBlue
-                                            )
-                                            Spacer(Modifier.width(10.dp))
-                                        } else {
-                                            Text(
-                                                if (birthdayRefreshNotice == "Данные обновлены") "✓" else "!",
-                                                color = if (birthdayRefreshNotice == "Данные обновлены") Color(0xFF2E9D50) else uiBlue,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Spacer(Modifier.width(10.dp))
-                                        }
-                                        Text(
-                                            birthdayRefreshNotice.orEmpty(),
-                                            color = uiNavy,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                }
-                            }
-                        }
                         item(key = "birthday_intro") {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -2741,17 +2705,42 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                         }
-                        if (pullDistance.floatValue > 0f || birthdayRefreshing) {
+                        if (pullDistance.floatValue > 0f || birthdayRefreshing || birthdayRefreshNotice != null) {
                             Box(
                                 modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
-                                    .fillMaxWidth().height(pullIndicatorHeight),
+                                    .fillMaxWidth().height(if (birthdayRefreshing || birthdayRefreshNotice != null) 54.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(25.dp),
-                                    color = uiBlue,
-                                    strokeWidth = 2.5.dp
-                                )
+                                if (birthdayRefreshing || birthdayRefreshNotice == null) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(23.dp),
+                                        color = uiBlue,
+                                        strokeWidth = 2.2.dp
+                                    )
+                                } else {
+                                    Surface(
+                                        color = if (birthdayRefreshNotice == "Данные обновлены") {
+                                            if (darkTheme) Color(0xFF203D36) else Color(0xFFE7F5E9)
+                                        } else {
+                                            if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF3E0)
+                                        },
+                                        shape = RoundedCornerShape(18.dp),
+                                        tonalElevation = 1.dp
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                if (birthdayRefreshNotice == "Данные обновлены") "✓" else "!",
+                                                color = if (birthdayRefreshNotice == "Данные обновлены") Color(0xFF2E9D50) else uiBlue,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(birthdayRefreshNotice.orEmpty(), color = uiNavy, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
                             }
                         }
                         val totalScrollItems = birthdayListState.layoutInfo.totalItemsCount
