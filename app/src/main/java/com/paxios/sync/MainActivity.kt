@@ -1292,7 +1292,7 @@ private fun PeopleSyncScreen(
     var activePage by remember { mutableStateOf("birthdays") }
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
-    var birthdayRefreshProgress by remember { mutableFloatStateOf(0f) }
+    var birthdayRefreshProgress by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     var birthdayRefreshNotice by remember { mutableStateOf<String?>(null) }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -2732,7 +2732,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .align(androidx.compose.ui.Alignment.TopCenter)
                                     // The birthday content starts directly at the intro card.
                                     // Lift the refresh indicator into the clear gap below the app title.
-                                    .offset(y = if (birthdayRefreshNotice != null) (-10).dp else (-58).dp)
+                                    .offset(y = (-58).dp)
                                     .fillMaxWidth()
                                     .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 34.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
