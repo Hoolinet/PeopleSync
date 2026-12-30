@@ -2745,7 +2745,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     )
                                     Canvas(modifier = Modifier.width(104.dp).height(4.dp)) {
                                         val trackColor = if (darkTheme) Color.White.copy(alpha = 0.18f) else uiBlue.copy(alpha = 0.20f)
-                                        val activeColor = if (darkTheme) Color.White else uiBlue
+                                        val activeColor = if (darkTheme) Color(0xFFEAF4FF) else uiBlue
                                         drawRoundRect(color = trackColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
                                         val highlightWidth = size.width * 0.34f
                                         val left = (size.width - highlightWidth) * shimmerProgress
