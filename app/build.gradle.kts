@@ -8,7 +8,6 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.paxios.sync"
-        applicationIdSuffix = ".beta"
         minSdk = 26
         targetSdk = 35
         versionCode = 166
@@ -35,6 +34,7 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".beta"
             signingConfig = signingConfigs.getByName("stableDebug")
             isMinifyEnabled = false
             proguardFiles(
