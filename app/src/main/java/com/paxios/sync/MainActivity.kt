@@ -1058,12 +1058,23 @@ private fun PeopleSyncScreen(
         return
     }
 
-    val licensePrefs = remember { context.getSharedPreferences("people_sync_license", android.content.Context.MODE_PRIVATE) }
-    // Each app release requires a fresh Premium key entry; an update must not silently bypass the access screen.
+    val betaBuild = BuildConfig.APPLICATION_ID.endsWith(".beta")
+    val licensePrefs = remember {
+        context.getSharedPreferences(
+            if (betaBuild) "people_sync_beta_license" else "people_sync_license",
+            android.content.Context.MODE_PRIVATE
+        )
+    }
+    // Beta access expires 30 calendar days after activation. Premium keeps its existing version-bound key.
     var premiumActivated by remember {
         mutableStateOf(
-            licensePrefs.getBoolean("premium_activated", false) &&
-                licensePrefs.getString("activated_version", "") == BuildConfig.VERSION_NAME
+            if (betaBuild) {
+                val expiresAt = licensePrefs.getLong("beta_expires_at", 0L)
+                expiresAt > System.currentTimeMillis()
+            } else {
+                licensePrefs.getBoolean("premium_activated", false) &&
+                    licensePrefs.getString("activated_version", "") == BuildConfig.VERSION_NAME
+            }
         )
     }
     var licenseScreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -1078,7 +1089,7 @@ private fun PeopleSyncScreen(
                     horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text("People Sync", color = Navy, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(if (betaBuild) "People Sync Beta" else "People Sync", color = Navy, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text("Важные события рядом", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 5.dp))
                     Spacer(Modifier.height(34.dp))
                     if (!licenseScreen) {
@@ -1089,37 +1100,17 @@ private fun PeopleSyncScreen(
                             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
                         ) {
                             Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                Text("Бесплатная версия", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                                Text("С рекламой", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                                Spacer(Modifier.height(14.dp))
-                                OutlinedButton(onClick = { }, enabled = false, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                    Text("Скоро")
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.55f)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                Text("PREMIUM", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text("Полный доступ", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 5.dp))
-                                Text("Без рекламы · По персональному ключу", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                Text(if (betaBuild) "BETA-ТЕСТИРОВАНИЕ" else "Бесплатная версия", color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                                Text(if (betaBuild) "Полный доступ на 30 календарных дней" else "С рекламой", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                                 Spacer(Modifier.height(14.dp))
                                 Button(onClick = {
                                     licenseError = ""
                                     licenseScreen = true
                                 }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
-                                    Text("Активировать Premium")
+                                    Text(if (betaBuild) "Активировать Beta" else "Активировать Premium")
                                 }
                             }
                         }
-                        Spacer(Modifier.height(18.dp))
-                        Text("Выберите способ доступа", color = Muted, fontSize = 11.sp)
                     } else {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -1128,9 +1119,13 @@ private fun PeopleSyncScreen(
                             elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
                         ) {
                             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-                                Text("Активация Premium", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Text(if (betaBuild) "Активация Beta" else "Активация Premium", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(12.dp))
-                                Text("Введите персональный ключ доступа.", color = Muted, fontSize = 14.sp)
+                                Text(
+                                    if (betaBuild) "Введите ключ тестировщика. Доступ действует 30 календарных дней с момента активации."
+                                    else "Введите персональный ключ доступа.",
+                                    color = Muted, fontSize = 14.sp
+                                )
                                 Spacer(Modifier.height(16.dp))
                                 OutlinedTextField(
                                     value = licenseInput,
@@ -1152,8 +1147,18 @@ private fun PeopleSyncScreen(
                                         val digest = java.security.MessageDigest.getInstance("SHA-256")
                                             .digest(normalized.toByteArray(Charsets.UTF_8))
                                             .joinToString("") { "%02x".format(it) }
-                                        if (digest == "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8") {
-                                            licensePrefs.edit().putBoolean("premium_activated", true).putString("activated_version", BuildConfig.VERSION_NAME).apply()
+                                        val expectedDigest = if (betaBuild)
+                                            "419a8c8c0b50acfbe51695142037a0201ac6381b303011890c4fde3ada9c4a9d"
+                                        else
+                                            "40f1baff9f1a8665f2bcee73d749178576e4d098e71d0ab202c0e70eca6469b8"
+                                        if (digest == expectedDigest) {
+                                            if (betaBuild) {
+                                                val expiresAt = java.time.ZonedDateTime.now().plusDays(30).toInstant().toEpochMilli()
+                                                licensePrefs.edit().putLong("beta_expires_at", expiresAt).apply()
+                                            } else {
+                                                licensePrefs.edit().putBoolean("premium_activated", true)
+                                                    .putString("activated_version", BuildConfig.VERSION_NAME).apply()
+                                            }
                                             premiumActivated = true
                                             licenseScreen = false
                                             licenseInput = ""
@@ -1178,7 +1183,6 @@ private fun PeopleSyncScreen(
         }
         return
     }
-
 
     var darkTheme by remember { mutableStateOf(uiPrefs.getBoolean("dark_theme", false)) }
     val uiNavy = if (darkTheme) Color(0xFFE7EEFF) else Navy
