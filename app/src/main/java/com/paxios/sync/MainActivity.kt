@@ -1292,6 +1292,7 @@ private fun PeopleSyncScreen(
     var activePage by remember { mutableStateOf("birthdays") }
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
+    var birthdayRefreshProgress by remember { mutableFloatStateOf(0f) }
     var birthdayRefreshNotice by remember { mutableStateOf<String?>(null) }
     var greetingPerson by remember { mutableStateOf<Birthday?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -2413,14 +2414,17 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             override suspend fun onPreFling(available: Velocity): Velocity {
                                 if (pullDistance.floatValue >= 90f && !birthdayRefreshing) {
                                     birthdayRefreshing = true
+                                    birthdayRefreshProgress = 0.08f
                                     birthdayRefreshNotice = "Обновляем телефонную книгу и календарь…"
                                     refreshBirthdaysAndDetectChanges { contactsUpdated ->
                                         refreshScope.launch {
                                             try {
                                                 if (!contactsUpdated) throw IllegalStateException("Contacts refresh failed")
+                                                birthdayRefreshProgress = 0.72f
                                                 hasReadCalendarPermission =
                                                     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
                                                 if (hasReadCalendarPermission) {
+                                                    birthdayRefreshProgress = 0.84f
                                                     val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                                         loadCalendarReminderStatuses(phoneBirthdays)
                                                     }
@@ -2428,6 +2432,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 } else {
                                                     calendarReminderStatuses = emptyMap()
                                                 }
+                                                birthdayRefreshProgress = 1f
                                                 birthdayRefreshNotice = "Данные обновлены"
                                                 Toast.makeText(context, "Данные обновлены", Toast.LENGTH_SHORT).show()
                                             } catch (_: Exception) {
@@ -2727,9 +2732,9 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .align(androidx.compose.ui.Alignment.TopCenter)
                                     // The birthday content starts directly at the intro card.
                                     // Lift the refresh indicator into the clear gap below the app title.
-                                    .offset(y = if (birthdayRefreshNotice != null) (-10).dp else (-38).dp)
+                                    .offset(y = if (birthdayRefreshNotice != null) (-10).dp else (-58).dp)
                                     .fillMaxWidth()
-                                    .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 44.dp else pullIndicatorHeight),
+                                    .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 34.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
                                 if (birthdayRefreshing || birthdayRefreshNotice == null) {
@@ -2743,22 +2748,61 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                         ),
                                         label = "refreshShimmerProgress"
                                     )
-                                    Canvas(modifier = Modifier.width(104.dp).height(4.dp)) {
-                                        val trackColor = if (darkTheme) Color.White.copy(alpha = 0.18f) else uiBlue.copy(alpha = 0.20f)
-                                        val activeColor = if (darkTheme) Color(0xFFEAF4FF) else uiBlue
-                                        drawRoundRect(color = trackColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
-                                        val highlightWidth = size.width * 0.34f
-                                        val left = (size.width - highlightWidth) * shimmerProgress
+                                    val animatedFill by animateFloatAsState(
+                                        targetValue = birthdayRefreshProgress.coerceIn(0f, 1f),
+                                        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                                        label = "birthdayRefreshFill"
+                                    )
+                                    val activeColor = if (darkTheme) Color(0xFFEAF4FF) else uiBlue
+                                    Canvas(modifier = Modifier.width(184.dp).height(10.dp)) {
+                                        val borderWidth = 1.dp.toPx()
+                                        val outerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
                                         drawRoundRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(activeColor.copy(alpha = 0.12f), activeColor, activeColor.copy(alpha = 0.12f)),
-                                                startX = left,
-                                                endX = left + highlightWidth
-                                            ),
-                                            topLeft = Offset(left, 0f),
-                                            size = androidx.compose.ui.geometry.Size(highlightWidth, size.height),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                                            color = if (darkTheme) Color(0xFF91BCEB) else Color(0xFF527DBB),
+                                            cornerRadius = outerRadius,
+                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = borderWidth)
                                         )
+                                        val inset = borderWidth + 1.dp.toPx()
+                                        val innerWidth = (size.width - inset * 2f).coerceAtLeast(0f)
+                                        val innerHeight = (size.height - inset * 2f).coerceAtLeast(0f)
+                                        drawRoundRect(
+                                            color = if (darkTheme) Color(0xFF26374D) else Color(0xFFDCE8F8),
+                                            topLeft = Offset(inset, inset),
+                                            size = androidx.compose.ui.geometry.Size(innerWidth, innerHeight),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(innerHeight / 2f)
+                                        )
+                                        val fillWidth = innerWidth * animatedFill
+                                        if (fillWidth > 0f) {
+                                            drawRoundRect(
+                                                color = activeColor,
+                                                topLeft = Offset(inset, inset),
+                                                size = androidx.compose.ui.geometry.Size(fillWidth, innerHeight),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(innerHeight / 2f)
+                                            )
+                                            val glowX = inset + fillWidth
+                                            val glowRadius = innerHeight * 1.8f
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(activeColor.copy(alpha = 0.9f), activeColor.copy(alpha = 0f)),
+                                                    center = Offset(glowX, size.height / 2f),
+                                                    radius = glowRadius
+                                                ),
+                                                radius = glowRadius,
+                                                center = Offset(glowX, size.height / 2f)
+                                            )
+                                            val pulseWidth = innerWidth * 0.12f
+                                            val pulseLeft = (glowX - pulseWidth / 2f).coerceIn(inset, (inset + fillWidth - pulseWidth).coerceAtLeast(inset))
+                                            drawRoundRect(
+                                                brush = Brush.horizontalGradient(
+                                                    colors = listOf(activeColor.copy(alpha = 0f), Color.White.copy(alpha = 0.85f), activeColor.copy(alpha = 0f)),
+                                                    startX = pulseLeft,
+                                                    endX = pulseLeft + pulseWidth
+                                                ),
+                                                topLeft = Offset(pulseLeft, inset),
+                                                size = androidx.compose.ui.geometry.Size(pulseWidth.coerceAtMost(fillWidth), innerHeight),
+                                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(innerHeight / 2f)
+                                            )
+                                        }
                                     }
                                 } else {
                                     Surface(
