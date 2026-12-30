@@ -2733,11 +2733,33 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 contentAlignment = androidx.compose.ui.Alignment.Center
                             ) {
                                 if (birthdayRefreshing || birthdayRefreshNotice == null) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        color = if (darkTheme) Color.White else uiBlue,
-                                        strokeWidth = 2.2.dp
+                                    val shimmerTransition = rememberInfiniteTransition(label = "refreshShimmer")
+                                    val shimmerProgress by shimmerTransition.animateFloat(
+                                        initialValue = 0f,
+                                        targetValue = 1f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(durationMillis = 1050, easing = LinearEasing),
+                                            repeatMode = RepeatMode.Reverse
+                                        ),
+                                        label = "refreshShimmerProgress"
                                     )
+                                    Canvas(modifier = Modifier.width(104.dp).height(4.dp)) {
+                                        val trackColor = if (darkTheme) Color.White.copy(alpha = 0.18f) else uiBlue.copy(alpha = 0.20f)
+                                        val activeColor = if (darkTheme) Color.White else uiBlue
+                                        drawRoundRect(color = trackColor, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f))
+                                        val highlightWidth = size.width * 0.34f
+                                        val left = (size.width - highlightWidth) * shimmerProgress
+                                        drawRoundRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(activeColor.copy(alpha = 0.12f), activeColor, activeColor.copy(alpha = 0.12f)),
+                                                startX = left,
+                                                endX = left + highlightWidth
+                                            ),
+                                            topLeft = Offset(left, 0f),
+                                            size = androidx.compose.ui.geometry.Size(highlightWidth, size.height),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                                        )
+                                    }
                                 } else {
                                     Surface(
                                         color = if (birthdayRefreshNotice == "Данные обновлены") {
