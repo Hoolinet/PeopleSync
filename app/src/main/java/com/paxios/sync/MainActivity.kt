@@ -2735,7 +2735,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                 if (birthdayRefreshing || birthdayRefreshNotice == null) {
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(23.dp),
-                                        color = uiBlue,
+                                        color = if (darkTheme) Color.White else uiBlue,
                                         strokeWidth = 2.2.dp
                                     )
                                 } else {
