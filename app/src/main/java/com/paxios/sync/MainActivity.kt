@@ -2708,7 +2708,16 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
                         }
                         }
-                        if (pullDistance.floatValue > 0f || birthdayRefreshing || birthdayRefreshNotice != null) {
+                        // Keep the spinner/result notice attached to the top edge of
+                        // the list: hide it while the user scrolls down and reveal it
+                        // again when they return to the top, even if refresh is ongoing.
+                        val birthdayListAtTop =
+                            birthdayListState.firstVisibleItemIndex == 0 &&
+                            birthdayListState.firstVisibleItemScrollOffset == 0
+                        val showRefreshHeader =
+                            birthdayListAtTop &&
+                            (pullDistance.floatValue > 0f || birthdayRefreshing || birthdayRefreshNotice != null)
+                        if (showRefreshHeader) {
                             Box(
                                 modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                                     .fillMaxWidth().height(if (birthdayRefreshing || birthdayRefreshNotice != null) 54.dp else pullIndicatorHeight),
