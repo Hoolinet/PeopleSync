@@ -2454,7 +2454,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 // Keep the list gently displaced while the result
                                                 // message is visible, then return it smoothly.
                                                 birthdayRefreshing = false
-                                                pullDistance.floatValue = 54f * context.resources.displayMetrics.density
+                                                pullDistance.floatValue = 0f
                                                 kotlinx.coroutines.delay(2200L)
                                                 birthdayRefreshNotice = null
                                                 pullDistance.floatValue = 0f
@@ -2824,7 +2824,8 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                             if (darkTheme) Color(0xFF3A3020) else Color(0xFFFFF3E0)
                                         },
                                         shape = RoundedCornerShape(18.dp),
-                                        tonalElevation = 1.dp
+                                        tonalElevation = 1.dp,
+                                        modifier = Modifier.offset(y = 26.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
