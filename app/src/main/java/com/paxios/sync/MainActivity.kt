@@ -2024,7 +2024,10 @@ private fun PeopleSyncScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .then(if (nextSecurityStep) Modifier.flowingBorder(RoundedCornerShape(18.dp)).padding(8.dp) else Modifier)
+                                        // Keep the animated focus frame around the active
+                                        // Telegram credential field for every auth step.
+                                        .flowingBorder(RoundedCornerShape(18.dp))
+                                        .padding(8.dp)
                                 ) {
                                 OutlinedTextField(
                                     value = telegramInput,
