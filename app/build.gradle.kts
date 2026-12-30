@@ -10,8 +10,8 @@ android {
         applicationId = "com.paxios.sync"
         minSdk = 26
         targetSdk = 35
-        versionCode = 153
-        versionName = "1.88" // Place refresh indicator in header gap
+        versionCode = 154
+        versionName = "1.89" // Theme-aware refresh spinner color
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
