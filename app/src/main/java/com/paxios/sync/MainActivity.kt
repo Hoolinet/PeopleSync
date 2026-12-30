@@ -2446,10 +2446,10 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 }
                                                 birthdayRefreshProgress = 1f
                                                 birthdayRefreshNotice = "Данные обновлены"
-                                                Toast.makeText(context, "Данные обновлены", Toast.LENGTH_SHORT).show()
+                                                // Inline refresh notice replaces the Android Toast.
                                             } catch (_: Exception) {
                                                 birthdayRefreshNotice = "Не удалось обновить данные"
-                                                Toast.makeText(context, "Не удалось обновить данные", Toast.LENGTH_SHORT).show()
+                                                // Inline error notice replaces the Android Toast.
                                             } finally {
                                                 // Keep the list gently displaced while the result
                                                 // message is visible, then return it smoothly.
@@ -2744,7 +2744,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .align(androidx.compose.ui.Alignment.TopCenter)
                                     // The birthday content starts directly at the intro card.
                                     // Lift the refresh indicator into the clear gap below the app title.
-                                    .offset(y = (-58).dp)
+                                    .offset(y = 34.dp)
                                     .fillMaxWidth()
                                     .height(if (birthdayRefreshing || birthdayRefreshNotice != null) 34.dp else pullIndicatorHeight),
                                 contentAlignment = androidx.compose.ui.Alignment.Center
