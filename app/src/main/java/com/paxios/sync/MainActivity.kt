@@ -2872,10 +2872,11 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     .fillMaxHeight()
                                     .padding(top = 76.dp, bottom = 8.dp)
                                     .alpha(scrollbarVisibility)
-                                    .then(if (searchCollapsed) Modifier.pointerInput(totalScrollItems) {
+                                    .then(if (searchCollapsed) Modifier.pointerInput(Unit) {
                                         val trackHeight = size.height.toFloat().coerceAtLeast(1f)
                                         var dragGrabOffset = 0f
                                         var dragThumbActive = false
+                                        try {
                                         detectDragGestures(
                                             onDragStart = { position ->
                                                 val info = birthdayListState.layoutInfo
@@ -2942,6 +2943,11 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                                 }
                                             }
                                         )
+                                        } finally {
+                                            // Clear the halo even if pointer input is cancelled or restarted.
+                                            dragThumbActive = false
+                                            scrollbarDragging = false
+                                        }
                                     } else Modifier)
                             ) {
                                 val total = birthdayListState.layoutInfo.totalItemsCount.coerceAtLeast(1)
