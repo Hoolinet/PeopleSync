@@ -8,10 +8,11 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.paxios.sync"
+        applicationIdSuffix = ".beta"
         minSdk = 26
         targetSdk = 35
-        versionCode = 165
-        versionName = "1.100" // Compact refresh notice in indicator slot
+        versionCode = 166
+        versionName = "1.100 Beta" // Beta test release
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     compileOptions {
