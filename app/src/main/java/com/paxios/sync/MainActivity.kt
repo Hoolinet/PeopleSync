@@ -1266,6 +1266,8 @@ private fun PeopleSyncScreen(
     }
     var selectedCalendarUpdate by remember { mutableStateOf<Birthday?>(null) }
     var selectedReminderCancellation by remember { mutableStateOf<Birthday?>(null) }
+    val calendarActionScope = rememberCoroutineScope()
+    var calendarActionInProgress by remember { mutableStateOf(false) }
     var showCalendarChanges by remember { mutableStateOf(false) }
     var calendarUpdatePermissionPending by remember { mutableStateOf(false) }
     var birthdaysImported by remember { mutableStateOf(false) }
@@ -2715,28 +2717,35 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                                     } else {
                                         OutlinedButton(
                                             onClick = {
-                                                val target = pendingCalendar ?: person
-                                                selectedCalendarUpdate = target
-                                                val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
-                                                    val success = updateCalendarBirthday(target)
-                                                    if (success) {
-                                                        pendingCalendarChanges = pendingCalendarChanges.filterNot { birthdayIdentity(it) == personKey }
-                                                        val array = JSONArray()
-                                                        pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
-                                                        calendarPendingPrefs.edit().putString("items", array.toString()).apply()
-                                                        refreshCalendarReminderStatuses()
+                                                if (!calendarActionInProgress) {
+                                                    val target = pendingCalendar ?: person
+                                                    selectedCalendarUpdate = target
+                                                    val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                                                    if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+                                                        calendarActionInProgress = true
+                                                        calendarActionScope.launch {
+                                                            val success = withContext(Dispatchers.IO) { updateCalendarBirthday(target) }
+                                                            if (success) {
+                                                                pendingCalendarChanges = pendingCalendarChanges.filterNot { birthdayIdentity(it) == personKey }
+                                                                val array = JSONArray()
+                                                                pendingCalendarChanges.forEach { item -> array.put(JSONObject().put("name", item.name).put("date", item.date.toString()).put("phone", item.phone)) }
+                                                                calendarPendingPrefs.edit().putString("items", array.toString()).apply()
+                                                                refreshCalendarReminderStatuses()
+                                                            }
+                                                            Toast.makeText(context, if (success) "Напоминание добавлено или обновлено." else "Не удалось добавить напоминание.", Toast.LENGTH_LONG).show()
+                                                            selectedCalendarUpdate = null
+                                                            calendarActionInProgress = false
+                                                        }
+                                                    } else {
+                                                        calendarUpdatePermissionPending = true
+                                                        calendarPermissionLauncher.launch(permissions)
                                                     }
-                                                    Toast.makeText(context, if (success) "Напоминание добавлено или обновлено." else "Не удалось добавить напоминание.", Toast.LENGTH_LONG).show()
-                                                    selectedCalendarUpdate = null
-                                                } else {
-                                                    calendarUpdatePermissionPending = true
-                                                    calendarPermissionLauncher.launch(permissions)
                                                 }
                                             },
+                                            enabled = !calendarActionInProgress,
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(18.dp)
-                                        ) { Text(if (pendingCalendar != null) "Обновить напоминание" else "Добавить напоминание") }
+                                        ) { Text(if (calendarActionInProgress) "Устанавливаем…" else if (pendingCalendar != null) "Обновить напоминание" else "Добавить напоминание") }
                                     }
                                     if (isToday) {
                                         Spacer(Modifier.height(8.dp))
@@ -2997,23 +3006,35 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         title = { Text("Отменить напоминание?") },
                         text = { Text("Уведомление о дне рождения для контакта «${birthdayToCancel.name}» будет отключено. Дата рождения в телефонной книге останется без изменений.") },
                         confirmButton = {
-                            TextButton(onClick = {
-                                val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
-                                if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
-                                    val success = cancelCalendarBirthdayReminder(context.contentResolver, birthdayToCancel)
-                                    if (success) {
-                                        refreshCalendarReminderStatuses()
-                                        Toast.makeText(context, "Напоминание отменено.", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        Toast.makeText(context, "Не удалось отменить напоминание.", Toast.LENGTH_LONG).show()
+                            TextButton(
+                                enabled = !calendarActionInProgress,
+                                onClick = {
+                                    if (!calendarActionInProgress) {
+                                        val permissions = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+                                        if (permissions.all { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+                                            calendarActionInProgress = true
+                                            calendarActionScope.launch {
+                                                val success = withContext(Dispatchers.IO) {
+                                                    cancelCalendarBirthdayReminder(context.contentResolver, birthdayToCancel)
+                                                }
+                                                if (success) {
+                                                    refreshCalendarReminderStatuses()
+                                                    Toast.makeText(context, "Напоминание отменено.", Toast.LENGTH_LONG).show()
+                                                } else {
+                                                    Toast.makeText(context, "Не удалось отменить напоминание.", Toast.LENGTH_LONG).show()
+                                                }
+                                                selectedReminderCancellation = null
+                                                calendarActionInProgress = false
+                                            }
+                                        } else {
+                                            Toast.makeText(context, "Разрешите доступ к календарю и повторите действие.", Toast.LENGTH_LONG).show()
+                                            calendarUpdatePermissionPending = true
+                                            calendarPermissionLauncher.launch(permissions)
+                                            selectedReminderCancellation = null
+                                        }
                                     }
-                                } else {
-                                    Toast.makeText(context, "Разрешите доступ к календарю и повторите действие.", Toast.LENGTH_LONG).show()
-                                    calendarUpdatePermissionPending = true
-                                    calendarPermissionLauncher.launch(permissions)
                                 }
-                                selectedReminderCancellation = null
-                            }) { Text("Отменить") }
+                            ) { Text(if (calendarActionInProgress) "Отменяем…" else "Отменить") }
                         },
                         dismissButton = {
                             TextButton(onClick = { selectedReminderCancellation = null }) { Text("Оставить") }
