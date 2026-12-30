@@ -20,7 +20,7 @@ internal suspend fun activateBetaLicense(context: Context, key: String): BetaAct
             ?: return@withContext BetaActivationResult(false, error = "Не удалось определить устройство.")
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL("https://people-sync-beta-api.vladimirov-psbank.workers.dev/v1/beta/activate").openConnection() as HttpURLConnection).apply {
+            connection = (URL("https://people-sync-beta-api.vladimirov-psbank.workers.dev/activate").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15000
                 readTimeout = 15000
@@ -33,15 +33,16 @@ internal suspend fun activateBetaLicense(context: Context, key: String): BetaAct
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             val json = JSONObject(response.ifBlank { "{}" })
-            if (code in 200..299 && json.optBoolean("ok")) {
+            if (code in 200..299 && json.optBoolean("valid")) {
                 BetaActivationResult(true, json.optLong("expiresAt", 0L) * 1000L)
             } else {
-                val message = when (json.optString("error")) {
-                    "invalid_key" -> "Ключ не найден или отключён."
-                    "expired" -> "Срок действия Beta-ключа истёк."
-                    "device_limit" -> "Лимит устройств по этому ключу исчерпан (15)."
-                    "invalid_request" -> "Проверьте ключ и повторите попытку."
-                    else -> "Не удалось связаться с сервером активации. Попробуйте позже."
+                val message = when (json.optString("code")) {
+                    "INVALID_KEY" -> "Ключ не найден или отключён."
+                    "EXPIRED" -> "Срок действия Beta-ключа истёк."
+                    "DEVICE_LIMIT" -> "Лимит устройств по этому ключу исчерпан (15)."
+                    else -> json.optString("message").ifBlank {
+                        "Не удалось связаться с сервером активации. Попробуйте позже."
+                    }
                 }
                 BetaActivationResult(false, error = message)
             }
