@@ -713,10 +713,57 @@ class MainActivity : ComponentActivity() {
             }
             // No annual reminder exists. Preserve any one-time event and create a
             // separate yearly People Sync reminder instead of changing the user's event.
-            val calendars = contentResolver.query(CalendarContract.Calendars.CONTENT_URI, arrayOf(CalendarContract.Calendars._ID),
+            // Select a real, visible, writable, synchronizing calendar. Do not
+            // blindly use the first provider row: OEMs often expose special
+            // Birthdays/holiday calendars before the user's personal calendar.
+            data class WritableCalendar(
+                val id: Long,
+                val displayName: String,
+                val accountType: String,
+                val syncEvents: Boolean,
+                val primary: Boolean,
+                val accessLevel: Int
+            )
+            val writableCalendars = mutableListOf<WritableCalendar>()
+            contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(
+                    CalendarContract.Calendars._ID,
+                    CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                    CalendarContract.Calendars.ACCOUNT_TYPE,
+                    CalendarContract.Calendars.SYNC_EVENTS,
+                    CalendarContract.Calendars.IS_PRIMARY,
+                    CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+                    CalendarContract.Calendars.VISIBLE
+                ),
                 "${CalendarContract.Calendars.VISIBLE}=1 AND ${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL}>=?",
-                arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()), null) ?: return@runCatching false
-            val calendarId = calendars.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return@runCatching false
+                arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
+                null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val displayName = cursor.getString(1).orEmpty()
+                    if (normalize(displayName).contains("birthday") ||
+                        normalize(displayName).contains("деньрожд")) continue
+                    writableCalendars.add(WritableCalendar(
+                        cursor.getLong(0),
+                        displayName,
+                        cursor.getString(2).orEmpty(),
+                        cursor.getInt(3) == 1,
+                        cursor.getInt(4) == 1,
+                        cursor.getInt(5)
+                    ))
+                }
+            }
+            val selectedCalendar = writableCalendars
+                .filter { it.syncEvents && it.accessLevel >= CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR }
+                .sortedWith(
+                    compareByDescending<WritableCalendar> { it.primary }
+                        .thenByDescending { it.accountType.contains("google", ignoreCase = true) }
+                        .thenByDescending { it.accessLevel }
+                )
+                .firstOrNull()
+                ?: return@runCatching false
+            val calendarId = selectedCalendar.id
             val marker = "PeopleSync:" + nameKey + ":" + if (birthday.phone.isNotBlank()) birthday.phone.filter { it.isDigit() } else "contact"
             var date = LocalDate.of(LocalDate.now().year, birthday.date.monthValue, birthday.date.dayOfMonth)
             if (date.isBefore(LocalDate.now())) date = date.plusYears(1)
