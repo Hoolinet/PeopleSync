@@ -785,6 +785,17 @@ class MainActivity : ComponentActivity() {
                 put(CalendarContract.Reminders.MINUTES, 0)
                 put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
             })
+            // Verify both the event and its alert row after provider writes.
+            val eventPersisted = contentResolver.query(
+                CalendarContract.Events.CONTENT_URI,
+                arrayOf(CalendarContract.Events._ID, CalendarContract.Events.CALENDAR_ID),
+                "${CalendarContract.Events._ID}=? AND ${CalendarContract.Events.DELETED}=0",
+                arrayOf(eventId.toString()),
+                null
+            )?.use { cursor ->
+                cursor.moveToFirst() && cursor.getLong(1) == calendarId
+            } ?: false
+            if (!eventPersisted) return@runCatching false
             val verified = contentResolver.query(
                 CalendarContract.Reminders.CONTENT_URI,
                 arrayOf(CalendarContract.Reminders._ID, CalendarContract.Reminders.METHOD),
@@ -799,7 +810,7 @@ class MainActivity : ComponentActivity() {
                 }
                 hasAlert
             } ?: false
-            verified
+
         }.getOrDefault(false)
     }
 
