@@ -1246,7 +1246,8 @@ private fun PeopleSyncScreen(
                         (0 until dates.length()).mapNotNull { i -> runCatching { LocalDate.parse(dates.optString(i)) }.getOrNull() }
                     }.getOrDefault(emptyList())
                     Birthday(item.optString("name"), date, item.optString("phone"), alternatives,
-                        item.optBoolean("dateChosen", true), item.optBoolean("yearKnown", true))
+                        item.optBoolean("dateChosen", true), item.optBoolean("yearKnown", true),
+                        if (item.has("sourceContactId") && !item.isNull("sourceContactId")) item.optLong("sourceContactId") else null)
                 }
                 birthdays to pendingTransferPrefs.getBoolean("visible", birthdays.isNotEmpty())
             }.getOrDefault(emptyList<Birthday>() to false)
@@ -1314,7 +1315,8 @@ private fun PeopleSyncScreen(
                 val alternatives = JSONArray().apply { item.alternativeDates.forEach { put(it.toString()) } }
                 array.put(JSONObject().put("name", item.name).put("date", item.date.toString())
                     .put("phone", item.phone).put("alternatives", alternatives)
-                    .put("dateChosen", item.dateChosen).put("yearKnown", item.yearKnown))
+                    .put("dateChosen", item.dateChosen).put("yearKnown", item.yearKnown)
+                    .put("sourceContactId", item.sourceContactId ?: JSONObject.NULL))
             }
             pendingTransferPrefs.edit().putString("items", array.toString()).apply()
         }
