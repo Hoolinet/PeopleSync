@@ -42,6 +42,19 @@ data class DuplicateContactGroup(
 class SmartContactMerger(private val resolver: ContentResolver) {
 
     fun findDuplicateGroups(): List<DuplicateContactGroup> {
+        val accountByRawId = mutableMapOf<Long, Pair<String, String>>()
+        resolver.query(
+            ContactsContract.RawContacts.CONTENT_URI,
+            arrayOf(ContactsContract.RawContacts._ID, ContactsContract.RawContacts.ACCOUNT_TYPE, ContactsContract.RawContacts.ACCOUNT_NAME),
+            "${ContactsContract.RawContacts.DELETED}=0", null, null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                accountByRawId[cursor.getLong(0)] =
+                    (if (cursor.isNull(1)) "" else cursor.getString(1).orEmpty()) to
+                    (if (cursor.isNull(2)) "" else cursor.getString(2).orEmpty())
+            }
+        }
+
         val rows = mutableListOf<DuplicateContactEntry>()
         resolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
@@ -49,31 +62,29 @@ class SmartContactMerger(private val resolver: ContentResolver) {
                 ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                 ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID,
                 ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER,
-                ContactsContract.RawContacts.ACCOUNT_TYPE,
-                ContactsContract.RawContacts.ACCOUNT_NAME
+                ContactsContract.CommonDataKinds.Phone.NUMBER
             ),
             null, null, null
         )?.use { cursor ->
-            val contactCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
-            val rawCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID)
-            val nameCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            val typeCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_TYPE)
-            val accountCol = cursor.getColumnIndex(ContactsContract.RawContacts.ACCOUNT_NAME)
+            val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+            val rawCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.RAW_CONTACT_ID)
+            val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numberCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
             while (cursor.moveToNext()) {
                 val phone = cursor.getString(numberCol).orEmpty()
                 val key = phoneMatchKey(phone)
                 if (key.isBlank()) continue
+                val rawId = cursor.getLong(rawCol)
+                val account = accountByRawId[rawId] ?: ("" to "")
                 rows.add(
                     DuplicateContactEntry(
                         contactId = cursor.getLong(contactCol),
-                        rawContactId = cursor.getLong(rawCol),
+                        rawContactId = rawId,
                         displayName = cursor.getString(nameCol).orEmpty(),
                         phone = phone,
                         phoneKey = key,
-                        accountType = if (typeCol >= 0 && !cursor.isNull(typeCol)) cursor.getString(typeCol).orEmpty() else "",
-                        accountName = if (accountCol >= 0 && !cursor.isNull(accountCol)) cursor.getString(accountCol).orEmpty() else ""
+                        accountType = account.first,
+                        accountName = account.second
                     )
                 )
             }
