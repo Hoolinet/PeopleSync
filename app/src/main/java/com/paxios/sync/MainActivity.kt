@@ -1357,6 +1357,11 @@ private fun PeopleSyncScreen(
             pendingTransferPrefs.edit().putBoolean("visible", visible).apply()
         }
     }
+    var duplicateGroups by remember { mutableStateOf<List<DuplicateContactGroup>>(emptyList()) }
+    var duplicateScanRunning by remember { mutableStateOf(false) }
+    var duplicateDialogVisible by remember { mutableStateOf(false) }
+    var duplicateSelections by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var duplicateMessage by remember { mutableStateOf<String?>(null) }
     var activePage by remember { mutableStateOf("birthdays") }
     var birthdaySearch by remember { mutableStateOf("") }
     var birthdayRefreshing by remember { mutableStateOf(false) }
@@ -1942,6 +1947,106 @@ private fun PeopleSyncScreen(
                             }
                         }
                     }
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
+                        colors = CardDefaults.cardColors(containerColor = uiCard),
+                        shape = MaterialTheme.shapes.extraLarge
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Дубликаты контактов", color = uiNavy, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Найти карточки с одинаковыми телефонными номерами. Объединение выполняется только после твоего подтверждения.", color = uiMuted, fontSize = 13.sp)
+                            Button(
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED ||
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                                        Toast.makeText(context, "Нужно разрешение на чтение и изменение контактов.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        duplicateScanRunning = true
+                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                            val groups = withContext(Dispatchers.IO) { SmartContactMerger(context.contentResolver).findDuplicateGroups() }
+                                            duplicateGroups = groups
+                                            duplicateSelections = groups.associate { group -> group.phoneKey to group.suggestedEntry.contactId }
+                                            duplicateScanRunning = false
+                                            duplicateDialogVisible = true
+                                        }
+                                    }
+                                },
+                                enabled = !duplicateScanRunning,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(if (duplicateScanRunning) "Проверяем контакты…" else "Найти дубликаты") }
+                        }
+                    }
+                }
+                if (duplicateDialogVisible) {
+                    AlertDialog(
+                        onDismissRequest = { duplicateDialogVisible = false },
+                        title = { Text("Проверка дубликатов") },
+                        text = {
+                            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (duplicateGroups.isEmpty()) {
+                                    Text("Дубликаты по телефонным номерам не найдены.")
+                                } else {
+                                    Text("Найдено групп: ${duplicateGroups.size}. Выбери имя для каждой группы. При объединении исходные данные сохраняются в одной карточке.")
+                                    duplicateGroups.forEach { group ->
+                                        val chosen = duplicateSelections[group.phoneKey] ?: group.suggestedEntry.contactId
+                                        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                                            Text("Номер •••• ${group.phoneKey.takeLast(4)}", fontWeight = FontWeight.Bold)
+                                            group.entries.forEach { entry ->
+                                                Row(Modifier.fillMaxWidth().clickable {
+                                                    duplicateSelections = duplicateSelections + (group.phoneKey to entry.contactId)
+                                                }.padding(vertical = 5.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                                    RadioButton(
+                                                        selected = chosen == entry.contactId,
+                                                        onClick = { duplicateSelections = duplicateSelections + (group.phoneKey to entry.contactId) }
+                                                    )
+                                                    Column(Modifier.weight(1f)) {
+                                                        Text(entry.displayName.ifBlank { "Без имени" }, color = uiNavy)
+                                                        Text("${entry.phone} • ${entry.accountName.ifBlank { entry.accountType.ifBlank { "Источник не указан" } }}", color = uiMuted, fontSize = 11.sp)
+                                                    }
+                                                }
+                                            }
+                                            if (group.hasDifferentNames) {
+                                                Text("Имена различаются — выбери, какое оставить.", color = Color(0xFFB26A00), fontSize = 12.sp)
+                                            } else {
+                                                Text("Номера совпадают, имена одинаковые.", color = uiMuted, fontSize = 12.sp)
+                                            }
+                                            HorizontalDivider(color = uiDivider)
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = duplicateGroups.isNotEmpty(),
+                                onClick = {
+                                    duplicateDialogVisible = false
+                                    duplicateScanRunning = true
+                                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                        val result = withContext(Dispatchers.IO) {
+                                            val merger = SmartContactMerger(context.contentResolver)
+                                            duplicateGroups.count { group ->
+                                                val chosenId = duplicateSelections[group.phoneKey] ?: group.suggestedEntry.contactId
+                                                merger.mergeGroup(group, chosenId)
+                                            }
+                                        }
+                                        duplicateScanRunning = false
+                                        duplicateMessage = "Объединено групп: $result из ${duplicateGroups.size}. Проверь карточки в приложении «Контакты»."
+                                        duplicateGroups = emptyList()
+                                    }
+                                }
+                            ) { Text("Объединить выбранные") }
+                        },
+                        dismissButton = { TextButton(onClick = { duplicateDialogVisible = false }) { Text("Отмена") } }
+                    )
+                }
+                duplicateMessage?.let { message ->
+                    AlertDialog(
+                        onDismissRequest = { duplicateMessage = null },
+                        title = { Text("Результат объединения") },
+                        text = { Text(message) },
+                        confirmButton = { TextButton(onClick = { duplicateMessage = null }) { Text("Закрыть") } }
+                    )
                 }
                 if (activePage == "about") {
                     Card(colors = CardDefaults.cardColors(containerColor = uiCard), shape = MaterialTheme.shapes.extraLarge) {
