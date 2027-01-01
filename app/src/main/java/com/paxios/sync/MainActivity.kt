@@ -445,6 +445,7 @@ class MainActivity : ComponentActivity() {
         if (birthday.phone.isNotBlank()) {
             val targetPhone = normalizePhone(birthday.phone)
             if (targetPhone.isNotBlank()) {
+                val suffixMatches = linkedSetOf<Long>()
                 contentResolver.query(
                     ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                     arrayOf(
@@ -456,11 +457,13 @@ class MainActivity : ComponentActivity() {
                     val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
                     val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
                     while (cursor.moveToNext()) {
-                        if (normalizePhone(cursor.getString(phoneCol).orEmpty()) == targetPhone) {
-                            contactIds.add(cursor.getLong(contactCol))
-                        }
+                        val stored = cursor.getString(phoneCol).orEmpty()
+                        val id = cursor.getLong(contactCol)
+                        if (normalizePhone(stored) == targetPhone) contactIds.add(id)
+                        if (phoneSuffix7(stored) == phoneSuffix7(birthday.phone)) suffixMatches.add(id)
                     }
                 }
+                if (contactIds.isEmpty() && suffixMatches.size == 1) contactIds.add(suffixMatches.first())
             }
         } else {
             contentResolver.query(
