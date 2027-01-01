@@ -21,7 +21,8 @@ data class DuplicateContactEntry(
     val phone: String,
     val phoneKey: String,
     val accountType: String,
-    val accountName: String
+    val accountName: String,
+    val dataFieldCount: Int = 0
 )
 
 data class DuplicateContactGroup(
@@ -90,7 +91,26 @@ class SmartContactMerger(private val resolver: ContentResolver) {
             }
         }
 
-        return rows.groupBy { it.phoneKey }
+        val fieldCounts = mutableMapOf<Long, Int>()
+        val rawIds = rows.map { it.rawContactId }.distinct()
+        rawIds.chunked(800).forEach { chunk ->
+            if (chunk.isEmpty()) return@forEach
+            val marks = chunk.joinToString(",") { "?" }
+            resolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.Data.RAW_CONTACT_ID),
+                "${ContactsContract.Data.RAW_CONTACT_ID} IN ($marks)",
+                chunk.map { it.toString() }.toTypedArray(), null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val rawId = cursor.getLong(0)
+                    fieldCounts[rawId] = (fieldCounts[rawId] ?: 0) + 1
+                }
+            }
+        }
+        val enrichedRows = rows.map { it.copy(dataFieldCount = fieldCounts[it.rawContactId] ?: 0) }
+
+        return enrichedRows.groupBy { it.phoneKey }
             .mapNotNull { (key, matches) ->
                 val distinctContacts = matches.distinctBy { it.contactId }
                 if (distinctContacts.size < 2) null
