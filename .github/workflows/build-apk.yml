@@ -1,4 +1,5 @@
 name: Сборка People Sync APK
+# Rebuild after preserving Android source contact identity in transfer state
 
 on:
   workflow_dispatch:
