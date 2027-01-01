@@ -360,6 +360,14 @@ class MainActivity : ComponentActivity() {
         }
         val contactIds = (contactIdsByPhone.values.flatten() + contactIdsByName.values.flatten()).toSet()
         if (contactIds.isEmpty()) return emptyMap()
+        val namesByContact = mutableMapOf<Long, String>()
+        contentResolver.query(
+            ContactsContract.Contacts.CONTENT_URI,
+            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) namesByContact[cursor.getLong(0)] = cursor.getString(1).orEmpty()
+        }
         val ids = contactIds.toList()
         val rawByContact = mutableMapOf<Long, MutableList<Pair<Long, Boolean>>>()
         ids.chunked(800).forEach { chunk ->
@@ -402,9 +410,20 @@ class MainActivity : ComponentActivity() {
                 .firstOrNull()?.first
         }
         return entries.mapNotNull { item ->
-            val contactSet = if (item.phone.isNotBlank()) {
+            val phoneMatches = if (item.phone.isNotBlank()) {
                 contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
-            } else contactIdsByName[normalize(item.name)].orEmpty()
+            } else emptySet()
+            // If a number appears on multiple aggregated contacts, use the exact
+            // normalized display name to disambiguate. Never pick an arbitrary row.
+            val namedPhoneMatches = if (phoneMatches.size > 1) {
+                phoneMatches.filter { normalize(namesByContact[it].orEmpty()) == normalize(item.name) }.toSet()
+            } else emptySet()
+            val contactSet = when {
+                phoneMatches.size == 1 -> phoneMatches
+                namedPhoneMatches.size == 1 -> namedPhoneMatches
+                item.phone.isBlank() -> contactIdsByName[normalize(item.name)].orEmpty()
+                else -> emptySet()
+            }
             rawFor(contactSet)?.let { birthdayIdentity(item) to it }
         }.toMap()
     }
@@ -472,10 +491,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Names are only a fallback when there is no phone number. Never guess
-        // between two aggregated contacts sharing the same normalized phone/name.
-        if (contactIds.size != 1) return null
-        val contactId = contactIds.first()
+        // Prefer an exact normalized display-name match when the phone number
+        // belongs to several aggregated contacts. If that still leaves ambiguity,
+        // refuse to write rather than risk changing another person's birthday.
+        val contactId = if (contactIds.size == 1) {
+            contactIds.first()
+        } else {
+            val namedMatches = mutableSetOf<Long>()
+            contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    if (id in contactIds && normalize(cursor.getString(1).orEmpty()) == normalize(birthday.name)) {
+                        namedMatches.add(id)
+                    }
+                }
+            }
+            if (namedMatches.size != 1) return null
+            namedMatches.first()
+        }
         data class WritableRaw(val id: Long, val local: Boolean, val hasBirthday: Boolean)
         val writable = mutableListOf<WritableRaw>()
         contentResolver.query(
@@ -2478,12 +2515,14 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
                         label = "birthdayPullIndicatorHeight"
                     )
-                    val birthdayPullConnection = remember(activePage, birthdayRefreshing) {
+                    val currentBirthdayPage by rememberUpdatedState(activePage)
+                    val currentBirthdayRefreshing by rememberUpdatedState(birthdayRefreshing)
+                    val birthdayPullConnection = remember {
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                                 // When a pull is already in progress, let an upward finger movement
                                 // retract the indicator instead of scrolling the list underneath it.
-                                if (activePage == "birthdays" && !birthdayRefreshing &&
+                                if (currentBirthdayPage == "birthdays" && !currentBirthdayRefreshing &&
                                     source == NestedScrollSource.UserInput &&
                                     available.y < 0f && pullDistance.floatValue > 0f) {
                                     val consumed = minOf(-available.y, pullDistance.floatValue)
@@ -2496,7 +2535,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                                 // Accumulate only the downward distance the list could not consume
                                 // at its top edge. This is the standard nested-scroll pull pattern.
-                                if (activePage == "birthdays" && !birthdayRefreshing &&
+                                if (currentBirthdayPage == "birthdays" && !currentBirthdayRefreshing &&
                                     source == NestedScrollSource.UserInput &&
                                     available.y > 0f &&
                                     birthdayListState.firstVisibleItemIndex == 0 &&
@@ -2513,7 +2552,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
 
                             override suspend fun onPreFling(available: Velocity): Velocity {
-                                if (pullDistance.floatValue >= 90f && !birthdayRefreshing) {
+                                if (pullDistance.floatValue >= 90f && !currentBirthdayRefreshing) {
                                     birthdayRefreshing = true
                                     birthdayRefreshProgress = 0.02f
                                     birthdayRefreshStage = 0
