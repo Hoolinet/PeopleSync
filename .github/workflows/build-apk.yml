@@ -1,5 +1,5 @@
 name: Сборка People Sync APK
-# Build includes the phonebook-to-Telegram import matching flow.
+# Build includes the phonebook-to-Telegram import matching flow (TDLib ImportedContact).
 
 on:
   workflow_dispatch:
