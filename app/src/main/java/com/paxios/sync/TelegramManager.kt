@@ -266,7 +266,7 @@ class TelegramManager(private val context: Context) {
                     .filter { phoneMatchKey(it.second).isNotBlank() }
                     .distinctBy { it.third + ":" + phoneMatchKey(it.second) }
                 val importContacts = importRows
-                    .map { TdApi.ImportedContact(it.second, it.first, "", 0) }
+                    .map { TdApi.ImportedContact(it.second, it.first, "", null, 0) }
                     .toTypedArray()
                 active.send(TdApi.ImportContacts(importContacts)) { response ->
                     if (response is TdApi.Error) {
