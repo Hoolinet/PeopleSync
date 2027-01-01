@@ -259,26 +259,51 @@ class TelegramManager(private val context: Context) {
                     onResult(emptyList(), "В телефонной книге нет номеров для проверки.")
                     return@Thread
                 }
-                onProgress(5, "Проверяем ${candidatePhones.size} номеров телефонной книги. Загружаем контакты Telegram…")
-                active.send(TdApi.GetContacts()) { response ->
+                onProgress(5, "Передаём \${candidatePhones.size} номеров в Telegram для поиска совпадений…")
+                // ImportContacts resolves supplied phonebook numbers. GetContacts()
+                // only returns users already known to the account and cannot discover new matches.
+                val importContacts = local
+                    .filter { phoneMatchKey(it.second).isNotBlank() }
+                    .distinctBy { it.third + ":" + phoneMatchKey(it.second) }
+                    .map { TdApi.Contact(it.second, it.first, "", "", 0) }
+                    .toTypedArray()
+                active.send(TdApi.ImportContacts(importContacts)) { response ->
                     if (response is TdApi.Error) {
                         scanRunning.set(false)
-                        onResult(emptyList(), "Не удалось получить контакты Telegram: " + response.message)
+                        Log.e(TAG, "ImportContacts failed: \${response.code} \${response.message}")
+                        onResult(emptyList(), "Telegram не смог проверить номера телефонной книги: " + response.message)
                         return@send
                     }
-                    if (response !is TdApi.Users) {
+                    if (response !is TdApi.ImportedContacts) {
                         scanRunning.set(false)
-                        onResult(emptyList(), "Telegram вернул неожиданный ответ.")
+                        onResult(emptyList(), "Telegram вернул неожиданный ответ при проверке номеров.")
                         return@send
                     }
-                    val ids = response.userIds.toList()
+                    val importedByUser = mutableMapOf<Long, MutableList<Triple<String, String, String>>>()
+                    response.userIds.forEachIndexed { index, userId ->
+                        if (userId != 0L && index < importContacts.size) {
+                            val imported = importContacts[index]
+                            val localContact = local.firstOrNull {
+                                it.second == imported.phoneNumber && it.first == imported.firstName
+                            }
+                            if (localContact != null) {
+                                importedByUser.getOrPut(userId) { mutableListOf() }.add(localContact)
+                            }
+                        }
+                    }
+                    val localByUser = importedByUser.mapNotNull { (userId, contacts) ->
+                        val uniqueContacts = contacts.distinctBy { it.third }
+                        if (uniqueContacts.size == 1) userId to uniqueContacts.single() else null
+                    }.toMap()
+                    val ids = localByUser.keys.toList()
                     val found = mutableListOf<Birthday>()
                     if (ids.isEmpty()) {
                         scanRunning.set(false)
-                        onResult(emptyList(), "В списке Telegram нет контактов. Новые номера не отмечены как проверенные.")
+                        onProgress(100, "Telegram не нашёл совпадений по переданным номерам.")
+                        onResult(emptyList(), "Проверено номеров телефонной книги: \${candidatePhones.size}. Telegram не вернул совпадений по этим номерам. Даты рождения не найдены.")
                         return@send
                     }
-                    onProgress(8, "Проверяем ${candidatePhones.size} номеров телефонной книги среди ${ids.size} контактов Telegram…")
+                    onProgress(8, "Telegram сопоставил \${ids.size} пользователей по номерам. Запрашиваем даты рождения…")
                     val lock = Any()
                     val maxInFlight = 3
                     var nextIndex = 0
@@ -293,8 +318,8 @@ class TelegramManager(private val context: Context) {
                         val ready = synchronized(lock) { pauseRequested.get() && inFlight == 0 }
                         if (ready && pauseReported.compareAndSet(false, true)) {
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98),
-                                "Пауза: проверено $completed из ${ids.size}. Можно перенести найденные даты или продолжить.")
-                            onPaused(currentFound(), "Сканирование приостановлено. Найдено дат: ${currentFound().size}.")
+                                "Пауза: проверено $completed из \${ids.size}. Можно перенести найденные даты или продолжить.")
+                            onPaused(currentFound(), "Сканирование приостановлено. Найдено дат: \${currentFound().size}.")
                         }
                         return ready
                     }
@@ -305,12 +330,12 @@ class TelegramManager(private val context: Context) {
                         val result = currentFound()
                         if (rateLimited) {
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Пауза: Telegram ограничил частоту запросов.")
-                            onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из ${ids.size}. Новые номера пока не отмечены как проверенные. Найдено дат: ${result.size}.")
+                            onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из \${ids.size}. Найдено дат: \${result.size}.")
                         } else {
                             if (!hadErrors.get()) saveCheckedPhoneKeys(candidatePhones)
                             onProgress(100, "Сканирование завершено.")
-                            val savedMessage = if (hadErrors.get()) "Из-за ошибок Telegram новые номера не отмечены как полностью проверенные. " else "Проверенные номера сохранены. "
-                            onResult(result, savedMessage + "Проверено контактов Telegram: ${ids.size}. Номеров телефонной книги: ${candidatePhones.size}. Найдено доступных дат рождения: ${result.size}.")
+                            val savedMessage = if (hadErrors.get()) "Из-за ошибок Telegram номера не отмечены как полностью проверенные. " else "Проверка номеров завершена. "
+                            onResult(result, savedMessage + "Номеров телефонной книги: \${candidatePhones.size}. Совпадений Telegram: \${ids.size}. Найдено доступных дат рождения: \${result.size}.")
                         }
                     }
                     lateinit var scheduleMore: () -> Unit
@@ -327,7 +352,7 @@ class TelegramManager(private val context: Context) {
                         val progressMessage = if (pauseRequested.get()) {
                             "Завершаем текущие запросы Telegram: осталось $pendingCount…"
                         } else {
-                            "Проверено $completed из ${ids.size} контактов Telegram…"
+                            "Проверено $completed из \${ids.size} пользователей Telegram…"
                         }
                         onProgress(percent, progressMessage)
                         if (shouldFinish) finishScan() else if (!reportPausedIfReady()) scheduleMore()
@@ -337,7 +362,8 @@ class TelegramManager(private val context: Context) {
                         if (error.code == 429 || error.message.contains("FLOOD_WAIT", true) || error.message.contains("Too Many Requests", true)) {
                             synchronized(lock) { rateLimited = true }
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Telegram попросил снизить частоту запросов…")
-                            return
+                        } else {
+                            Log.w(TAG, "Telegram user lookup failed: \${error.code} \${error.message}")
                         }
                     }
                     scheduleMore = {
@@ -354,29 +380,33 @@ class TelegramManager(private val context: Context) {
                         else if (reportPausedIfReady()) { /* retain scan state for resume */ }
                         else batch.forEach { index ->
                             val userId = ids[index]
-                            active.send(TdApi.GetUser(userId)) { userResult ->
-                                if (userResult is TdApi.Error) {
-                                    markRateLimit(userResult)
-                                    completeOne()
-                                } else if (userResult is TdApi.User) {
-                                    val matchKey = phoneMatchKey(userResult.phoneNumber)
-                                    val matches = if (matchKey.isBlank()) emptyList() else byPhone[matchKey].orEmpty().distinctBy { it.third }
-                                    // Never guess when the same final 10 digits belong to multiple
-                                    // aggregated phonebook contacts.
-                                    if (matches.size == 1) {
-                                        val localContact = matches.single()
+                            val localContact = localByUser[userId]
+                            if (localContact == null) {
+                                completeOne()
+                            } else {
+                                active.send(TdApi.GetUser(userId)) { userResult ->
+                                    if (userResult is TdApi.Error) {
+                                        markRateLimit(userResult)
+                                        completeOne()
+                                    } else {
                                         active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
                                             if (fullResult is TdApi.Error) markRateLimit(fullResult)
                                             else if (fullResult is TdApi.UserFullInfo) {
                                                 val date = fullResult.birthdate
                                                 if (date != null && date.day in 1..31 && date.month in 1..12) {
-                                                    try { synchronized(found) { found.add(Birthday(localContact.first, LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day), localContact.second, yearKnown = date.year > 0)) } } catch (_: Exception) { }
+                                                    try {
+                                                        synchronized(found) {
+                                                            found.add(Birthday(localContact.first,
+                                                                LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day),
+                                                                localContact.second, yearKnown = date.year > 0))
+                                                        }
+                                                    } catch (_: Exception) { }
                                                 }
                                             }
                                             completeOne()
                                         }
-                                    } else completeOne()
-                                } else completeOne()
+                                    }
+                                }
                             }
                         }
                     }
@@ -429,7 +459,7 @@ class TelegramManager(private val context: Context) {
             while (cursor.moveToNext()) {
                 val name = cursor.getString(nameCol).orEmpty()
                 val phone = normalizePhone(cursor.getString(phoneCol).orEmpty(), region)
-                if (name.isNotBlank() && phone.isNotBlank()) result.add(Triple(name, phone, cursor.getLong(rawCol).toString()))
+                if (phone.isNotBlank()) result.add(Triple(name.ifBlank { "Контакт" }, phone, cursor.getLong(rawCol).toString()))
             }
         }
         return result
