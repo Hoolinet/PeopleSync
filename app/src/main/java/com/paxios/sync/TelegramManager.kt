@@ -246,18 +246,18 @@ class TelegramManager(private val context: Context) {
         Thread({
             try {
                 onProgress(2, "Читаем телефонную книгу…")
+                // Always scan every current phonebook number. Telegram birthdays can change
+                // after a previous scan, so scan history must never suppress a manual rescan.
                 val local = readPhoneContacts()
-                val checkedKeys = loadCheckedPhoneKeys()
-                val newLocal = local.filter { phoneKey(it.second) !in checkedKeys }
-                val byPhone = newLocal.groupBy { it.second }
-                val candidatePhones = newLocal.map { it.second }.toSet()
+                val byPhone = local.groupBy { it.second }
+                val candidatePhones = local.map { it.second }.toSet()
                 if (candidatePhones.isEmpty()) {
                     scanRunning.set(false)
-                    onProgress(100, "Новых контактов нет.")
-                    onResult(emptyList(), "Новых контактов для проверки нет. Все текущие номера уже проверялись ранее.")
+                    onProgress(100, "В телефонной книге нет номеров для проверки.")
+                    onResult(emptyList(), "В телефонной книге нет номеров для проверки.")
                     return@Thread
                 }
-                onProgress(5, "Новых номеров для проверки: ${candidatePhones.size}. Загружаем контакты Telegram…")
+                onProgress(5, "Проверяем ${candidatePhones.size} номеров телефонной книги. Загружаем контакты Telegram…")
                 active.send(TdApi.GetContacts()) { response ->
                     if (response is TdApi.Error) {
                         scanRunning.set(false)
@@ -276,7 +276,7 @@ class TelegramManager(private val context: Context) {
                         onResult(emptyList(), "В списке Telegram нет контактов. Новые номера не отмечены как проверенные.")
                         return@send
                     }
-                    onProgress(8, "Проверяем ${candidatePhones.size} новых номеров среди ${ids.size} контактов Telegram…")
+                    onProgress(8, "Проверяем ${candidatePhones.size} номеров телефонной книги среди ${ids.size} контактов Telegram…")
                     val lock = Any()
                     val maxInFlight = 3
                     var nextIndex = 0
@@ -308,7 +308,7 @@ class TelegramManager(private val context: Context) {
                             if (!hadErrors.get()) saveCheckedPhoneKeys(candidatePhones)
                             onProgress(100, "Сканирование завершено.")
                             val savedMessage = if (hadErrors.get()) "Из-за ошибок Telegram новые номера не отмечены как полностью проверенные. " else "Проверенные номера сохранены. "
-                            onResult(result, savedMessage + "Проверено контактов Telegram: ${ids.size}. Новых номеров: ${candidatePhones.size}. Найдено доступных дат рождения: ${result.size}.")
+                            onResult(result, savedMessage + "Проверено контактов Telegram: ${ids.size}. Номеров телефонной книги: ${candidatePhones.size}. Найдено доступных дат рождения: ${result.size}.")
                         }
                     }
                     lateinit var scheduleMore: () -> Unit
