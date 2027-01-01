@@ -360,6 +360,17 @@ class MainActivity : ComponentActivity() {
         }
         val contactIds = (contactIdsByPhone.values.flatten() + contactIdsByName.values.flatten()).toSet()
         if (contactIds.isEmpty()) return emptyMap()
+        // Resolve duplicate phone matches by the contact name captured during Telegram
+        // matching. The same number can legitimately exist in more than one aggregate
+        // contact (old imports, shared family numbers, Google/device duplicates).
+        val displayNames = mutableMapOf<Long, String>()
+        contentResolver.query(
+            ContactsContract.Contacts.CONTENT_URI,
+            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) displayNames[cursor.getLong(0)] = cursor.getString(1).orEmpty()
+        }
         val ids = contactIds.toList()
         val rawByContact = mutableMapOf<Long, MutableList<Pair<Long, Boolean>>>()
         ids.chunked(800).forEach { chunk ->
@@ -394,9 +405,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        fun rawFor(contactSet: Set<Long>): Long? {
-            if (contactSet.size != 1) return null
-            return rawByContact[contactSet.first()].orEmpty()
+        fun rawFor(contactSet: Set<Long>, preferredName: String): Long? {
+            if (contactSet.isEmpty()) return null
+            val exactNameMatches = contactSet.filter { id ->
+                normalize(displayNames[id].orEmpty()) == normalize(preferredName)
+            }
+            // Prefer a unique exact name match when a phone is shared by several
+            // aggregate contacts. Never silently write a birthday to another person.
+            val selectedContactId = when {
+                exactNameMatches.size == 1 -> exactNameMatches.first()
+                contactSet.size == 1 -> contactSet.first()
+                else -> return null
+            }
+            return rawByContact[selectedContactId].orEmpty()
                 .sortedWith(compareByDescending<Pair<Long, Boolean>> { birthdayRawIds.contains(it.first) }
                     .thenByDescending { it.second })
                 .firstOrNull()?.first
@@ -405,7 +426,7 @@ class MainActivity : ComponentActivity() {
             val contactSet = if (item.phone.isNotBlank()) {
                 contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
             } else contactIdsByName[normalize(item.name)].orEmpty()
-            rawFor(contactSet)?.let { birthdayIdentity(item) to it }
+            rawFor(contactSet, item.name)?.let { birthdayIdentity(item) to it }
         }.toMap()
     }
 
@@ -472,9 +493,27 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Names are only a fallback when there is no phone number. Never guess
-        // between two aggregated contacts sharing the same normalized phone/name.
-        if (contactIds.size != 1) return null
+        // If a phone is shared by several aggregate records, use the exact
+        // Telegram-side contact name as a safe disambiguator.
+        if (contactIds.size > 1) {
+            val exactNameMatches = mutableListOf<Long>()
+            contentResolver.query(
+                ContactsContract.Contacts.CONTENT_URI,
+                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(0)
+                    if (id in contactIds && normalize(cursor.getString(1).orEmpty()) == normalize(birthday.name)) {
+                        exactNameMatches.add(id)
+                    }
+                }
+            }
+            if (exactNameMatches.size != 1) return null
+            contactIds.clear()
+            contactIds.add(exactNameMatches.first())
+        }
+        if (contactIds.isEmpty()) return null
         val contactId = contactIds.first()
         data class WritableRaw(val id: Long, val local: Boolean, val hasBirthday: Boolean)
         val writable = mutableListOf<WritableRaw>()
@@ -2478,12 +2517,16 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                         animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
                         label = "birthdayPullIndicatorHeight"
                     )
-                    val birthdayPullConnection = remember(activePage, birthdayRefreshing) {
+                    val latestBirthdayRefreshing by rememberUpdatedState(birthdayRefreshing)
+                    val latestActivePage by rememberUpdatedState(activePage)
+                    // Keep the nested-scroll connection stable while refresh state changes.
+                    // Replacing it mid-fling can cancel the gesture on some Compose/OEM builds.
+                    val birthdayPullConnection = remember(activePage) {
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                                 // When a pull is already in progress, let an upward finger movement
                                 // retract the indicator instead of scrolling the list underneath it.
-                                if (activePage == "birthdays" && !birthdayRefreshing &&
+                                if (latestActivePage == "birthdays" && !latestBirthdayRefreshing &&
                                     source == NestedScrollSource.UserInput &&
                                     available.y < 0f && pullDistance.floatValue > 0f) {
                                     val consumed = minOf(-available.y, pullDistance.floatValue)
@@ -2496,7 +2539,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                                 // Accumulate only the downward distance the list could not consume
                                 // at its top edge. This is the standard nested-scroll pull pattern.
-                                if (activePage == "birthdays" && !birthdayRefreshing &&
+                                if (latestActivePage == "birthdays" && !latestBirthdayRefreshing &&
                                     source == NestedScrollSource.UserInput &&
                                     available.y > 0f &&
                                     birthdayListState.firstVisibleItemIndex == 0 &&
@@ -2513,7 +2556,7 @@ if (birthdaysImported && dateCorrections.isNotEmpty()) {
                             }
 
                             override suspend fun onPreFling(available: Velocity): Velocity {
-                                if (pullDistance.floatValue >= 90f && !birthdayRefreshing) {
+                                if (pullDistance.floatValue >= 90f && !latestBirthdayRefreshing && latestActivePage == "birthdays") {
                                     birthdayRefreshing = true
                                     birthdayRefreshProgress = 0.02f
                                     birthdayRefreshStage = 0
