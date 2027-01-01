@@ -3,7 +3,7 @@ name: Сборка People Sync APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "fix/unconditional-telegram-rescan", "fix/honor-compatibility-rescan-calendar" ]
+    branches: [ "main", "fix/unconditional-telegram-rescan", "fix/honor-compatibility-rescan-calendar", "fix/phone-normalization-contact-matching" ]
 
 permissions:
   contents: read
