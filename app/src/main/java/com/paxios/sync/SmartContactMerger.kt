@@ -132,7 +132,7 @@ class SmartContactMerger(private val resolver: ContentResolver) {
         if (rawIds.size < 2) return false
 
         return runCatching {
-            val operations = mutableListOf<ContentProviderOperation>()
+            val operations = java.util.ArrayList<ContentProviderOperation>()
             rawIds.filter { it != selected.rawContactId }.forEach { rawId ->
                 operations.add(
                     ContentProviderOperation.newInsert(ContactsContract.AggregationExceptions.CONTENT_URI)
