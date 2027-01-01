@@ -262,9 +262,10 @@ class TelegramManager(private val context: Context) {
                 onProgress(5, "Передаём \${candidatePhones.size} номеров в Telegram для поиска совпадений…")
                 // ImportContacts resolves supplied phonebook numbers. GetContacts()
                 // only returns users already known to the account and cannot discover new matches.
-                val importContacts = local
+                val importRows = local
                     .filter { phoneMatchKey(it.second).isNotBlank() }
                     .distinctBy { it.third + ":" + phoneMatchKey(it.second) }
+                val importContacts = importRows
                     .map { TdApi.Contact(it.second, it.first, "", "", 0) }
                     .toTypedArray()
                 active.send(TdApi.ImportContacts(importContacts)) { response ->
@@ -282,13 +283,7 @@ class TelegramManager(private val context: Context) {
                     val importedByUser = mutableMapOf<Long, MutableList<Triple<String, String, String>>>()
                     response.userIds.forEachIndexed { index, userId ->
                         if (userId != 0L && index < importContacts.size) {
-                            val imported = importContacts[index]
-                            val localContact = local.firstOrNull {
-                                it.second == imported.phoneNumber && it.first == imported.firstName
-                            }
-                            if (localContact != null) {
-                                importedByUser.getOrPut(userId) { mutableListOf() }.add(localContact)
-                            }
+                            importedByUser.getOrPut(userId) { mutableListOf() }.add(importRows[index])
                         }
                     }
                     val localByUser = importedByUser.mapNotNull { (userId, contacts) ->
@@ -472,8 +467,22 @@ class TelegramManager(private val context: Context) {
         return if (digits.length >= 10) digits.takeLast(10) else ""
     }
 
-    private fun normalizePhone(value: String, region: String = Locale.getDefault().country.ifBlank { "RU" }): String =
-        phoneMatchKey(value)
+    private fun normalizePhone(value: String, region: String = Locale.getDefault().country.ifBlank { "RU" }): String {
+        val util = PhoneNumberUtil.getInstance()
+        // Preserve the complete international number for Telegram contact import.
+        // The final-10-digit key is used only for matching after Telegram resolves it.
+        val regions = listOf(region, "RU", "KZ", "BY", "UA").distinct()
+        for (candidateRegion in regions) {
+            try {
+                val parsed = util.parse(value.trim(), candidateRegion)
+                if (util.isValidNumber(parsed)) {
+                    return util.format(parsed, PhoneNumberUtil.PhoneNumberFormat.E164)
+                }
+            } catch (_: Exception) { }
+        }
+        val digits = value.filter { it.isDigit() }
+        return if (digits.length >= 10) "+$digits" else ""
+    }
 
     fun close() {
         val active = client
