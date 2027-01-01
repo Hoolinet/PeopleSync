@@ -1,5 +1,6 @@
 name: Сборка People Sync APK
 # Build includes the phonebook-to-Telegram import matching flow (TDLib ImportedContact).
+# Scan progress strings use Kotlin interpolation for live counters.
 
 on:
   workflow_dispatch:
