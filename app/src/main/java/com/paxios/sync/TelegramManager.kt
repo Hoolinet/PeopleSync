@@ -359,7 +359,10 @@ class TelegramManager(private val context: Context) {
                                 } else if (userResult is TdApi.User) {
                                     val normalized = normalizePhone(userResult.phoneNumber)
                                     val matches = if (normalized.isBlank()) emptyList() else byPhone[normalized].orEmpty().distinctBy { it.third }
-                                    if (matches.size == 1) {
+                                    // A duplicated phone number across merged/account contacts is still a valid match.
+                                    // Do not discard the Telegram user merely because Android exposes the same number
+                                    // through more than one contact row.
+                                    if (matches.isNotEmpty()) {
                                         val localContact = matches.first()
                                         active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
                                             if (fullResult is TdApi.Error) markRateLimit(fullResult)
@@ -432,11 +435,21 @@ class TelegramManager(private val context: Context) {
     }
 
     private fun normalizePhone(value: String, region: String = Locale.getDefault().country.ifBlank { "RU" }): String {
-        return try {
-            val util = PhoneNumberUtil.getInstance()
-            val parsed = util.parse(value, region)
-            if (util.isValidNumber(parsed)) util.format(parsed, PhoneNumberUtil.PhoneNumberFormat.E164) else ""
-        } catch (_: Exception) { "" }
+        val util = PhoneNumberUtil.getInstance()
+        // Contacts may store a Russian number in national form (8XXXXXXXXXX) even
+        // when the device locale/region is not RU. Try the device region first,
+        // then common regions used by this app's users; +country-code numbers are
+        // parsed consistently regardless of the fallback region.
+        val regions = listOf(region, "RU", "KZ", "BY", "UA").distinct()
+        for (candidateRegion in regions) {
+            try {
+                val parsed = util.parse(value.trim(), candidateRegion)
+                if (util.isValidNumber(parsed)) {
+                    return util.format(parsed, PhoneNumberUtil.PhoneNumberFormat.E164)
+                }
+            } catch (_: Exception) { }
+        }
+        return ""
     }
 
     fun close() {
