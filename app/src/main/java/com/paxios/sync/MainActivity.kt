@@ -811,6 +811,7 @@ class MainActivity : ComponentActivity() {
                 hasAlert
             } ?: false
 
+            verified
         }.getOrDefault(false)
     }
 
