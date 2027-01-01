@@ -241,143 +241,147 @@ class TelegramManager(private val context: Context) {
         pauseReported.set(false)
         resumeScanAction = null
         val active = client
-        if (authStep != "ready" || active == null) { onResult(emptyList(), "Сначала подключите Telegram."); return }
-        if (!scanRunning.compareAndSet(false, true)) { onResult(emptyList(), "Сканирование уже выполняется."); return }
+        if (authStep != "ready" || active == null) {
+            onResult(emptyList(), "Сначала подключите Telegram.")
+            return
+        }
+        if (!scanRunning.compareAndSet(false, true)) {
+            onResult(emptyList(), "Сканирование уже выполняется.")
+            return
+        }
+
         Thread({
             try {
                 onProgress(2, "Читаем телефонную книгу…")
                 val local = readPhoneContacts()
-                val checkedKeys = loadCheckedPhoneKeys()
-                val newLocal = local.filter { phoneKey(it.second) !in checkedKeys }
-                val byPhone = newLocal.groupBy { it.second }
-                val candidatePhones = newLocal.map { it.second }.toSet()
-                if (candidatePhones.isEmpty()) {
+                if (local.isEmpty()) {
                     scanRunning.set(false)
-                    onProgress(100, "Новых контактов нет.")
-                    onResult(emptyList(), "Новых контактов для проверки нет. Все текущие номера уже проверялись ранее.")
+                    onProgress(100, "Номера не найдены.")
+                    onResult(emptyList(), "В телефонной книге не найдено доступных номеров для проверки.")
                     return@Thread
                 }
-                onProgress(5, "Новых номеров для проверки: ${candidatePhones.size}. Загружаем контакты Telegram…")
-                active.send(TdApi.GetContacts()) { response ->
+
+                // Preserve the exact source row and normalized full number. The
+                // Telegram import response is index-aligned with this array.
+                val importRows = local.distinctBy { it.third + "|" + phoneMatchKey(it.second) }
+                val imported = importRows.map {
+                    TdApi.ImportedContact(it.second, it.first.ifBlank { "Контакт" }, "", TdApi.FormattedText("", emptyArray()))
+                }.toTypedArray()
+
+                onProgress(5, "Передаём ${importRows.size} номеров в Telegram для точного сопоставления…")
+                active.send(TdApi.ImportContacts(imported)) { response ->
                     if (response is TdApi.Error) {
                         scanRunning.set(false)
-                        onResult(emptyList(), "Не удалось получить контакты Telegram: " + response.message)
+                        onResult(emptyList(), "Telegram не смог сопоставить номера: " + response.message)
                         return@send
                     }
-                    if (response !is TdApi.Users) {
+                    if (response !is TdApi.ImportedContacts) {
                         scanRunning.set(false)
-                        onResult(emptyList(), "Telegram вернул неожиданный ответ.")
+                        onResult(emptyList(), "Telegram вернул неожиданный ответ при сопоставлении номеров.")
                         return@send
                     }
-                    val ids = response.userIds.toList()
-                    val found = mutableListOf<Birthday>()
-                    if (ids.isEmpty()) {
+
+                    val mapped = response.userIds.toList().mapIndexedNotNull { index, userId ->
+                        if (index >= importRows.size || userId == 0L) null
+                        else userId to importRows[index]
+                    }.groupBy({ it.first }, { it.second })
+                    val uniqueUsers = mapped.filterValues { rows ->
+                        rows.map { it.third }.distinct().size == 1
+                    }.keys.toList()
+
+                    if (uniqueUsers.isEmpty()) {
                         scanRunning.set(false)
-                        onResult(emptyList(), "В списке Telegram нет контактов. Новые номера не отмечены как проверенные.")
+                        onProgress(100, "Совпадений не найдено.")
+                        onResult(emptyList(), "Telegram не подтвердил совпадение ни для одного номера. Данные телефонной книги не изменены.")
                         return@send
                     }
-                    onProgress(8, "Проверяем ${candidatePhones.size} новых номеров среди ${ids.size} контактов Telegram…")
+
+                    onProgress(10, "Telegram сопоставил ${uniqueUsers.size} контактов. Проверяем дни рождения…")
+                    val found = java.util.Collections.synchronizedList(mutableListOf<Birthday>())
                     val lock = Any()
-                    val maxInFlight = 3
-                    var nextIndex = 0
+                    var next = 0
                     var inFlight = 0
                     var completed = 0
-                    var rateLimited = false
-                    val hadErrors = AtomicBoolean(false)
+                    var failed = false
+                    var paused = false
+                    val maxInFlight = 3
                     val finishOnce = AtomicBoolean(false)
-                    fun currentFound(): List<Birthday> =
-                        synchronized(found) { found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }.sortedBy { it.name.lowercase(Locale.ROOT) } }
-                    fun reportPausedIfReady(): Boolean {
-                        val ready = synchronized(lock) { pauseRequested.get() && inFlight == 0 }
-                        if (ready && pauseReported.compareAndSet(false, true)) {
-                            onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98),
-                                "Пауза: проверено $completed из ${ids.size}. Можно перенести найденные даты или продолжить.")
-                            onPaused(currentFound(), "Сканирование приостановлено. Найдено дат: ${currentFound().size}.")
-                        }
-                        return ready
+
+                    fun snapshot(): List<Birthday> = synchronized(found) {
+                        found.distinctBy { it.phone + ":" + it.date.monthValue + ":" + it.date.dayOfMonth }
+                            .sortedBy { it.name.lowercase(Locale.ROOT) }
                     }
-                    fun finishScan() {
+
+                    lateinit var schedule: () -> Unit
+                    fun finish() {
                         if (!finishOnce.compareAndSet(false, true)) return
-                        resumeScanAction = null
                         scanRunning.set(false)
-                        val result = currentFound()
-                        if (rateLimited) {
-                            onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Пауза: Telegram ограничил частоту запросов.")
-                            onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из ${ids.size}. Новые номера пока не отмечены как проверенные. Найдено дат: ${result.size}.")
-                        } else {
-                            if (!hadErrors.get()) saveCheckedPhoneKeys(candidatePhones)
-                            onProgress(100, "Сканирование завершено.")
-                            val savedMessage = if (hadErrors.get()) "Из-за ошибок Telegram новые номера не отмечены как полностью проверенные. " else "Проверенные номера сохранены. "
-                            onResult(result, savedMessage + "Проверено контактов Telegram: ${ids.size}. Новых номеров: ${candidatePhones.size}. Найдено доступных дат рождения: ${result.size}.")
-                        }
+                        resumeScanAction = null
+                        val result = snapshot()
+                        onProgress(100, "Сканирование завершено.")
+                        val suffix = if (failed) " Часть запросов завершилась ошибкой; повторное сканирование доступно." else ""
+                        onResult(result, "Проверено номеров: ${importRows.size}. Совпадений Telegram: ${uniqueUsers.size}. Найдено дней рождения: ${result.size}.$suffix")
                     }
-                    lateinit var scheduleMore: () -> Unit
+
                     fun completeOne() {
                         var shouldFinish = false
-                        var pendingCount = 0
                         synchronized(lock) {
                             inFlight = (inFlight - 1).coerceAtLeast(0)
-                            pendingCount = inFlight
                             completed++
-                            shouldFinish = (rateLimited && inFlight == 0) || (!rateLimited && completed >= ids.size)
+                            shouldFinish = completed >= uniqueUsers.size
                         }
-                        val percent = (8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98)
-                        val progressMessage = if (pauseRequested.get()) {
-                            "Завершаем текущие запросы Telegram: осталось $pendingCount…"
-                        } else {
-                            "Проверено $completed из ${ids.size} контактов Telegram…"
-                        }
-                        onProgress(percent, progressMessage)
-                        if (shouldFinish) finishScan() else if (!reportPausedIfReady()) scheduleMore()
+                        onProgress((10 + completed * 88 / uniqueUsers.size.coerceAtLeast(1)).coerceIn(10, 98),
+                            "Проверено $completed из ${uniqueUsers.size} совпадений Telegram…")
+                        if (shouldFinish) finish() else schedule()
                     }
-                    fun markRateLimit(error: TdApi.Error) {
-                        hadErrors.set(true)
-                        if (error.code == 429 || error.message.contains("FLOOD_WAIT", true) || error.message.contains("Too Many Requests", true)) {
-                            synchronized(lock) { rateLimited = true }
-                            onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Telegram попросил снизить частоту запросов…")
-                            return
-                        }
-                    }
-                    scheduleMore = {
-                        val batch = mutableListOf<Int>()
-                        var shouldFinish = false
+
+                    schedule = {
+                        val batch = mutableListOf<Long>()
                         synchronized(lock) {
-                            while (!rateLimited && !pauseRequested.get() && inFlight < maxInFlight && nextIndex < ids.size) {
-                                batch.add(nextIndex++)
-                                inFlight++
+                            if (!pauseRequested.get()) {
+                                while (inFlight < maxInFlight && next < uniqueUsers.size) {
+                                    batch.add(uniqueUsers[next++])
+                                    inFlight++
+                                }
                             }
-                            shouldFinish = (rateLimited && inFlight == 0) || (!rateLimited && completed >= ids.size)
+                            paused = pauseRequested.get() && inFlight == 0
                         }
-                        if (shouldFinish) finishScan()
-                        else if (reportPausedIfReady()) { /* retain scan state for resume */ }
-                        else batch.forEach { index ->
-                            val userId = ids[index]
+                        if (paused) {
+                            if (pauseReported.compareAndSet(false, true)) {
+                                onPaused(snapshot(), "Сканирование приостановлено. Найдено дат: ${snapshot().size}.")
+                            }
+                            resumeScanAction = { pauseRequested.set(false); pauseReported.set(false); schedule() }
+                            return@schedule
+                        }
+                        batch.forEach { userId ->
                             active.send(TdApi.GetUser(userId)) { userResult ->
                                 if (userResult is TdApi.Error) {
-                                    markRateLimit(userResult)
+                                    failed = true
                                     completeOne()
                                 } else if (userResult is TdApi.User) {
-                                    val normalized = normalizePhone(userResult.phoneNumber)
-                                    val matches = if (normalized.isBlank()) emptyList() else byPhone[normalized].orEmpty().distinctBy { it.third }
-                                    if (matches.size == 1) {
-                                        val localContact = matches.first()
-                                        active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
-                                            if (fullResult is TdApi.Error) markRateLimit(fullResult)
-                                            else if (fullResult is TdApi.UserFullInfo) {
-                                                val date = fullResult.birthdate
-                                                if (date != null && date.day in 1..31 && date.month in 1..12) {
-                                                    try { synchronized(found) { found.add(Birthday(localContact.first, LocalDate.of(if (date.year > 0) date.year else 2000, date.month, date.day), localContact.second, yearKnown = date.year > 0)) } } catch (_: Exception) { }
-                                                }
+                                    val source = mapped[userId].orEmpty().first()
+                                    active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
+                                        if (fullResult is TdApi.Error) {
+                                            failed = true
+                                        } else if (fullResult is TdApi.UserFullInfo) {
+                                            val date = fullResult.birthdate
+                                            if (date != null && date.day in 1..31 && date.month in 1..12) {
+                                                try {
+                                                    found.add(Birthday(source.first, LocalDate.of(
+                                                        if (date.year > 0) date.year else 2000, date.month, date.day),
+                                                        source.second, yearKnown = date.year > 0))
+                                                } catch (_: Exception) { }
                                             }
-                                            completeOne()
                                         }
-                                    } else completeOne()
+                                        completeOne()
+                                    }
                                 } else completeOne()
                             }
                         }
                     }
-                    resumeScanAction = { scheduleMore() }
-                    scheduleMore()
+
+                    resumeScanAction = { schedule() }
+                    schedule()
                 }
             } catch (error: Throwable) {
                 scanRunning.set(false)
@@ -385,6 +389,11 @@ class TelegramManager(private val context: Context) {
                 onResult(emptyList(), "Ошибка сканирования: " + (error.message ?: error.javaClass.simpleName))
             }
         }, "PeopleSync-contact-scan").start()
+    }
+
+    private fun phoneMatchKey(value: String): String {
+        val digits = value.filter { it.isDigit() }
+        return if (digits.length >= 10) digits.takeLast(10) else ""
     }
 
     private fun phoneKey(phone: String): String =
