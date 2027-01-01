@@ -86,7 +86,7 @@ private val Blue = Color(0xFF2457A6)
 private val Pale = Color(0xFFF4F7FC)
 private val Muted = Color(0xFF66748A)
 
-data class Birthday(val name: String, val date: LocalDate, val phone: String = "", val alternativeDates: List<LocalDate> = emptyList(), val dateChosen: Boolean = true, val yearKnown: Boolean = true)
+data class Birthday(val name: String, val date: LocalDate, val phone: String = "", val alternativeDates: List<LocalDate> = emptyList(), val dateChosen: Boolean = true, val yearKnown: Boolean = true, val sourceContactId: Long? = null)
 
 private fun birthdayIdentity(item: Birthday): String = if (item.phone.isNotBlank()) item.phone.filter { it.isDigit() } else normalize(item.name)
 
@@ -406,11 +406,26 @@ class MainActivity : ComponentActivity() {
                 .firstOrNull()?.first
         }
         return entries.mapNotNull { item ->
-            val contactSet = if (item.phone.isNotBlank()) {
+            // The scan already knows the exact aggregated Android CONTACT_ID
+            // from which this phone number came. Reuse that identity first,
+            // validating that the same phone is still attached to it. This
+            // avoids false ambiguity when Android exposes duplicate/linked
+            // phone rows for the same scanned contact.
+            val sourceId = item.sourceContactId
+            val sourceMatches = if (sourceId != null && item.phone.isNotBlank()) {
                 val exact = contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
-                if (exact.isNotEmpty()) exact
-                else contactIdsBySuffix[phoneSuffix7(item.phone)].orEmpty()
-            } else contactIdsByName[normalize(item.name)].orEmpty()
+                val suffix = contactIdsBySuffix[phoneSuffix7(item.phone)].orEmpty()
+                sourceId in exact || (exact.isEmpty() && sourceId in suffix)
+            } else false
+            val contactSet = when {
+                sourceMatches -> setOf(sourceId!!)
+                item.phone.isNotBlank() -> {
+                    val exact = contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
+                    if (exact.isNotEmpty()) exact
+                    else contactIdsBySuffix[phoneSuffix7(item.phone)].orEmpty()
+                }
+                else -> contactIdsByName[normalize(item.name)].orEmpty()
+            }
             rawFor(contactSet)?.let { birthdayIdentity(item) to it }
         }.toMap()
     }
