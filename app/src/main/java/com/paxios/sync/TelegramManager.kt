@@ -351,31 +351,31 @@ class TelegramManager(private val context: Context) {
                                 onPaused(snapshot(), "Сканирование приостановлено. Найдено дат: ${snapshot().size}.")
                             }
                             resumeScanAction = { pauseRequested.set(false); pauseReported.set(false); schedule() }
-                            return@schedule
-                        }
-                        batch.forEach { userId ->
-                            active.send(TdApi.GetUser(userId)) { userResult ->
-                                if (userResult is TdApi.Error) {
-                                    failed = true
-                                    completeOne()
-                                } else if (userResult is TdApi.User) {
-                                    val source = mapped[userId].orEmpty().first()
-                                    active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
-                                        if (fullResult is TdApi.Error) {
-                                            failed = true
-                                        } else if (fullResult is TdApi.UserFullInfo) {
-                                            val date = fullResult.birthdate
-                                            if (date != null && date.day in 1..31 && date.month in 1..12) {
-                                                try {
-                                                    found.add(Birthday(source.first, LocalDate.of(
-                                                        if (date.year > 0) date.year else 2000, date.month, date.day),
-                                                        source.second, yearKnown = date.year > 0))
-                                                } catch (_: Exception) { }
-                                            }
-                                        }
+                        } else {
+                            batch.forEach { userId ->
+                                active.send(TdApi.GetUser(userId)) { userResult ->
+                                    if (userResult is TdApi.Error) {
+                                        failed = true
                                         completeOne()
-                                    }
-                                } else completeOne()
+                                    } else if (userResult is TdApi.User) {
+                                        val source = mapped[userId].orEmpty().first()
+                                        active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
+                                            if (fullResult is TdApi.Error) {
+                                                failed = true
+                                            } else if (fullResult is TdApi.UserFullInfo) {
+                                                val date = fullResult.birthdate
+                                                if (date != null && date.day in 1..31 && date.month in 1..12) {
+                                                    try {
+                                                        found.add(Birthday(source.first, LocalDate.of(
+                                                            if (date.year > 0) date.year else 2000, date.month, date.day),
+                                                            source.second, yearKnown = date.year > 0))
+                                                    } catch (_: Exception) { }
+                                                }
+                                            }
+                                            completeOne()
+                                        }
+                                    } else completeOne()
+                                }
                             }
                         }
                     }
