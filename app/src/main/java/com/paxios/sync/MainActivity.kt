@@ -450,28 +450,10 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // Prefer an exact normalized display-name match when the phone number
-        // belongs to several aggregated contacts. If that still leaves ambiguity,
-        // refuse to write rather than risk changing another person's birthday.
-        val contactId = if (contactIds.size == 1) {
-            contactIds.first()
-        } else {
-            val namedMatches = mutableSetOf<Long>()
-            contentResolver.query(
-                ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-                null, null, null
-            )?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val id = cursor.getLong(0)
-                    if (id in contactIds && normalize(cursor.getString(1).orEmpty()) == normalize(birthday.name)) {
-                        namedMatches.add(id)
-                    }
-                }
-            }
-            if (namedMatches.size != 1) return null
-            namedMatches.first()
-        }
+        // Phone-only matching: if the final 10 digits map to more than one
+        // aggregated contact, refuse to write rather than use a person's name.
+        if (contactIds.size != 1) return null
+        val contactId = contactIds.first()
         data class WritableRaw(val id: Long, val local: Boolean, val hasBirthday: Boolean)
         val writable = mutableListOf<WritableRaw>()
         contentResolver.query(
@@ -514,20 +496,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun normalizePhone(value: String): String {
-        val util = com.google.i18n.phonenumbers.PhoneNumberUtil.getInstance()
-        // Use the same region fallback as TelegramManager. The device may be set
-        // to Poland or another country while contacts contain Russian national
-        // numbers (8XXXXXXXXXX / 9XXXXXXXXX). E.164 values remain unambiguous.
-        val regions = listOf(Locale.getDefault().country.ifBlank { "RU" }, "RU", "KZ", "BY", "UA").distinct()
-        for (region in regions) {
-            try {
-                val parsed = util.parse(value.trim(), region)
-                if (util.isValidNumber(parsed)) {
-                    return util.format(parsed, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164)
-                }
-            } catch (_: Exception) { }
-        }
-        return ""
+        // Exactly the same rule as TelegramManager: last 10 digits only
+        // (3 operator-code digits + 7 subscriber digits).
+        val digits = value.filter { it.isDigit() }
+        return if (digits.length >= 10) digits.takeLast(10) else ""
     }
 
     private fun replaceContactBirthday(birthday: Birthday): Boolean {
