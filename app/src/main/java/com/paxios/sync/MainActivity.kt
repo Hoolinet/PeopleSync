@@ -346,28 +346,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val wantedNames = entries.filter { it.phone.isBlank() }.map { normalize(it.name) }.filter { it.isNotBlank() }.toSet()
-        val contactIdsByName = mutableMapOf<String, MutableSet<Long>>()
-        if (wantedNames.isNotEmpty()) {
-            contentResolver.query(ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-                null, null, null)?.use { cursor ->
-                while (cursor.moveToNext()) {
-                    val key = normalize(cursor.getString(1).orEmpty())
-                    if (key in wantedNames) contactIdsByName.getOrPut(key) { linkedSetOf() }.add(cursor.getLong(0))
-                }
-            }
-        }
-        val contactIds = (contactIdsByPhone.values.flatten() + contactIdsByName.values.flatten()).toSet()
+        // Matching is strictly phone-number based. Never fall back to a person's name:
+        // names are not unique and can silently write a birthday to the wrong contact.
+        val contactIds = contactIdsByPhone.values.flatten().toSet()
         if (contactIds.isEmpty()) return emptyMap()
-        val namesByContact = mutableMapOf<Long, String>()
-        contentResolver.query(
-            ContactsContract.Contacts.CONTENT_URI,
-            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-            null, null, null
-        )?.use { cursor ->
-            while (cursor.moveToNext()) namesByContact[cursor.getLong(0)] = cursor.getString(1).orEmpty()
-        }
         val ids = contactIds.toList()
         val rawByContact = mutableMapOf<Long, MutableList<Pair<Long, Boolean>>>()
         ids.chunked(800).forEach { chunk ->
@@ -413,17 +395,9 @@ class MainActivity : ComponentActivity() {
             val phoneMatches = if (item.phone.isNotBlank()) {
                 contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
             } else emptySet()
-            // If a number appears on multiple aggregated contacts, use the exact
-            // normalized display name to disambiguate. Never pick an arbitrary row.
-            val namedPhoneMatches = if (phoneMatches.size > 1) {
-                phoneMatches.filter { normalize(namesByContact[it].orEmpty()) == normalize(item.name) }.toSet()
-            } else emptySet()
-            val contactSet = when {
-                phoneMatches.size == 1 -> phoneMatches
-                namedPhoneMatches.size == 1 -> namedPhoneMatches
-                item.phone.isBlank() -> contactIdsByName[normalize(item.name)].orEmpty()
-                else -> emptySet()
-            }
+            // Only a unique exact phone match is safe. Duplicate numbers across
+            // different aggregate contacts remain unresolved rather than guessed.
+            val contactSet = if (item.phone.isNotBlank() && phoneMatches.size == 1) phoneMatches else emptySet()
             rawFor(contactSet)?.let { birthdayIdentity(item) to it }
         }.toMap()
     }
@@ -455,38 +429,23 @@ class MainActivity : ComponentActivity() {
         // several RAW_CONTACTS rows (Google, device, SIM, messenger accounts);
         // counting those rows as separate people incorrectly rejects valid matches.
         val contactIds = linkedSetOf<Long>()
-        if (birthday.phone.isNotBlank()) {
-            val targetPhone = normalizePhone(birthday.phone)
-            if (targetPhone.isNotBlank()) {
-                contentResolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    arrayOf(
-                        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-                        ContactsContract.CommonDataKinds.Phone.NUMBER
-                    ),
-                    null, null, null
-                )?.use { cursor ->
-                    val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
-                    val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    while (cursor.moveToNext()) {
-                        if (normalizePhone(cursor.getString(phoneCol).orEmpty()) == targetPhone) {
-                            contactIds.add(cursor.getLong(contactCol))
-                        }
-                    }
-                }
-            }
-        } else {
-            contentResolver.query(
-                ContactsContract.Contacts.CONTENT_URI,
-                arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
-                null, null, null
-            )?.use { cursor ->
-                val idCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID)
-                val nameCol = cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME)
-                while (cursor.moveToNext()) {
-                    if (normalize(cursor.getString(nameCol).orEmpty()) == normalize(birthday.name)) {
-                        contactIds.add(cursor.getLong(idCol))
-                    }
+        // No phone number means no safe identity. Name-only matching is deliberately disabled.
+        if (birthday.phone.isBlank()) return null
+        val targetPhone = normalizePhone(birthday.phone)
+        if (targetPhone.isBlank()) return null
+        contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            ),
+            null, null, null
+        )?.use { cursor ->
+            val contactCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+            val phoneCol = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext()) {
+                if (normalizePhone(cursor.getString(phoneCol).orEmpty()) == targetPhone) {
+                    contactIds.add(cursor.getLong(contactCol))
                 }
             }
         }
@@ -554,11 +513,22 @@ class MainActivity : ComponentActivity() {
             .thenByDescending { it.local }).firstOrNull()?.id
     }
 
-    private fun normalizePhone(value: String): String = try {
+    private fun normalizePhone(value: String): String {
         val util = com.google.i18n.phonenumbers.PhoneNumberUtil.getInstance()
-        val number = util.parse(value, Locale.getDefault().country.ifBlank { "RU" })
-        if (util.isValidNumber(number)) util.format(number, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164) else ""
-    } catch (_: Exception) { "" }
+        // Use the same region fallback as TelegramManager. The device may be set
+        // to Poland or another country while contacts contain Russian national
+        // numbers (8XXXXXXXXXX / 9XXXXXXXXX). E.164 values remain unambiguous.
+        val regions = listOf(Locale.getDefault().country.ifBlank { "RU" }, "RU", "KZ", "BY", "UA").distinct()
+        for (region in regions) {
+            try {
+                val parsed = util.parse(value.trim(), region)
+                if (util.isValidNumber(parsed)) {
+                    return util.format(parsed, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164)
+                }
+            } catch (_: Exception) { }
+        }
+        return ""
+    }
 
     private fun replaceContactBirthday(birthday: Birthday): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
