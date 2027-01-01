@@ -249,8 +249,10 @@ class TelegramManager(private val context: Context) {
                 // Always scan every current phonebook number. Telegram birthdays can change
                 // after a previous scan, so scan history must never suppress a manual rescan.
                 val local = readPhoneContacts()
-                val byPhone = local.groupBy { it.second }
-                val candidatePhones = local.map { it.second }.toSet()
+                // Compare the final 10 digits only: 3 operator-code digits + 7 subscriber digits.
+                // Formatting, brackets, spaces, hyphens and leading 7/8 are intentionally ignored.
+                val byPhone = local.groupBy { phoneMatchKey(it.second) }
+                val candidatePhones = local.mapNotNull { phoneMatchKey(it.second).takeIf { key -> key.isNotBlank() } }.toSet()
                 if (candidatePhones.isEmpty()) {
                     scanRunning.set(false)
                     onProgress(100, "В телефонной книге нет номеров для проверки.")
@@ -357,13 +359,12 @@ class TelegramManager(private val context: Context) {
                                     markRateLimit(userResult)
                                     completeOne()
                                 } else if (userResult is TdApi.User) {
-                                    val normalized = normalizePhone(userResult.phoneNumber)
-                                    val matches = if (normalized.isBlank()) emptyList() else byPhone[normalized].orEmpty().distinctBy { it.third }
-                                    // A duplicated phone number across merged/account contacts is still a valid match.
-                                    // Do not discard the Telegram user merely because Android exposes the same number
-                                    // through more than one contact row.
-                                    if (matches.isNotEmpty()) {
-                                        val localContact = matches.first()
+                                    val matchKey = phoneMatchKey(userResult.phoneNumber)
+                                    val matches = if (matchKey.isBlank()) emptyList() else byPhone[matchKey].orEmpty().distinctBy { it.third }
+                                    // Never guess when the same final 10 digits belong to multiple
+                                    // aggregated phonebook contacts.
+                                    if (matches.size == 1) {
+                                        val localContact = matches.single()
                                         active.send(TdApi.GetUserFullInfo(userId)) { fullResult ->
                                             if (fullResult is TdApi.Error) markRateLimit(fullResult)
                                             else if (fullResult is TdApi.UserFullInfo) {
@@ -434,23 +435,15 @@ class TelegramManager(private val context: Context) {
         return result
     }
 
-    private fun normalizePhone(value: String, region: String = Locale.getDefault().country.ifBlank { "RU" }): String {
-        val util = PhoneNumberUtil.getInstance()
-        // Contacts may store a Russian number in national form (8XXXXXXXXXX) even
-        // when the device locale/region is not RU. Try the device region first,
-        // then common regions used by this app's users; +country-code numbers are
-        // parsed consistently regardless of the fallback region.
-        val regions = listOf(region, "RU", "KZ", "BY", "UA").distinct()
-        for (candidateRegion in regions) {
-            try {
-                val parsed = util.parse(value.trim(), candidateRegion)
-                if (util.isValidNumber(parsed)) {
-                    return util.format(parsed, PhoneNumberUtil.PhoneNumberFormat.E164)
-                }
-            } catch (_: Exception) { }
-        }
-        return ""
+    private fun phoneMatchKey(value: String): String {
+        // Keep exactly the last 10 digits: operator code (3) + subscriber number (7).
+        // This makes +7/8 prefixes and visual formatting irrelevant.
+        val digits = value.filter { it.isDigit() }
+        return if (digits.length >= 10) digits.takeLast(10) else ""
     }
+
+    private fun normalizePhone(value: String, region: String = Locale.getDefault().country.ifBlank { "RU" }): String =
+        phoneMatchKey(value)
 
     fun close() {
         val active = client
