@@ -315,7 +315,7 @@ class MainActivity : ComponentActivity() {
                     eventDate.monthValue == birthday.date.monthValue &&
                     eventDate.dayOfMonth == birthday.date.dayOfMonth
                 val isYearly = event.rule.split(";").any { it.equals("FREQ=YEARLY", ignoreCase = true) }
-                val hasAlert = event.hasAlarm || reminderEventIds.contains(event.id)
+                val hasAlert = reminderEventIds.contains(event.id)
                 (ownMarker || titleMatch) && dateMatch && isYearly && hasAlert
             }
             birthdayIdentity(birthday) to hasReminder
@@ -687,14 +687,29 @@ class MainActivity : ComponentActivity() {
                     }
                     hasAlert
                 } ?: false
-                if (found.hasAlarm || hasReminderRow) return@runCatching true
-                // The annual event exists; add an alert without changing its recurrence.
-                val reminderUri = contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+                if (hasReminderRow) return@runCatching true
+                // HAS_ALARM is only a provider-maintained event flag; it is not proof
+                // that a real alert row exists. Insert and verify the reminder row.
+                contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
                     put(CalendarContract.Reminders.EVENT_ID, found.id)
                     put(CalendarContract.Reminders.MINUTES, 0)
                     put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
                 })
-                return@runCatching reminderUri != null
+                val verified = contentResolver.query(
+                    CalendarContract.Reminders.CONTENT_URI,
+                    arrayOf(CalendarContract.Reminders._ID, CalendarContract.Reminders.METHOD),
+                    "${CalendarContract.Reminders.EVENT_ID}=?",
+                    arrayOf(found.id.toString()),
+                    null
+                )?.use { cursor ->
+                    var hasAlert = false
+                    while (cursor.moveToNext()) {
+                        val method = cursor.getInt(1)
+                        if (method == CalendarContract.Reminders.METHOD_ALERT || method == CalendarContract.Reminders.METHOD_DEFAULT) hasAlert = true
+                    }
+                    hasAlert
+                } ?: false
+                return@runCatching verified
             }
             // No annual reminder exists. Preserve any one-time event and create a
             // separate yearly People Sync reminder instead of changing the user's event.
@@ -715,16 +730,29 @@ class MainActivity : ComponentActivity() {
                 put(CalendarContract.Events.ALL_DAY, 0)
                 put(CalendarContract.Events.EVENT_TIMEZONE, zone.id)
                 put(CalendarContract.Events.RRULE, "FREQ=YEARLY")
-                put(CalendarContract.Events.HAS_ALARM, 1)
             }
             val uri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values) ?: return@runCatching false
             val eventId = uri.lastPathSegment?.toLongOrNull() ?: return@runCatching false
-            val reminderUri = contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
+            contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, ContentValues().apply {
                 put(CalendarContract.Reminders.EVENT_ID, eventId)
                 put(CalendarContract.Reminders.MINUTES, 0)
                 put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
             })
-            reminderUri != null
+            val verified = contentResolver.query(
+                CalendarContract.Reminders.CONTENT_URI,
+                arrayOf(CalendarContract.Reminders._ID, CalendarContract.Reminders.METHOD),
+                "${CalendarContract.Reminders.EVENT_ID}=?",
+                arrayOf(eventId.toString()),
+                null
+            )?.use { cursor ->
+                var hasAlert = false
+                while (cursor.moveToNext()) {
+                    val method = cursor.getInt(1)
+                    if (method == CalendarContract.Reminders.METHOD_ALERT || method == CalendarContract.Reminders.METHOD_DEFAULT) hasAlert = true
+                }
+                hasAlert
+            } ?: false
+            verified
         }.getOrDefault(false)
     }
 
