@@ -259,7 +259,7 @@ class TelegramManager(private val context: Context) {
                     onResult(emptyList(), "В телефонной книге нет номеров для проверки.")
                     return@Thread
                 }
-                onProgress(5, "Передаём \${candidatePhones.size} номеров в Telegram для поиска совпадений…")
+                onProgress(5, "Передаём ${candidatePhones.size} номеров в Telegram для поиска совпадений…")
                 // ImportContacts resolves supplied phonebook numbers. GetContacts()
                 // only returns users already known to the account and cannot discover new matches.
                 val importRows = local
@@ -271,7 +271,7 @@ class TelegramManager(private val context: Context) {
                 active.send(TdApi.ImportContacts(importContacts)) { response ->
                     if (response is TdApi.Error) {
                         scanRunning.set(false)
-                        Log.e(TAG, "ImportContacts failed: \${response.code} \${response.message}")
+                        Log.e(TAG, "ImportContacts failed: ${response.code} ${response.message}")
                         onResult(emptyList(), "Telegram не смог проверить номера телефонной книги: " + response.message)
                         return@send
                     }
@@ -295,10 +295,10 @@ class TelegramManager(private val context: Context) {
                     if (ids.isEmpty()) {
                         scanRunning.set(false)
                         onProgress(100, "Telegram не нашёл совпадений по переданным номерам.")
-                        onResult(emptyList(), "Проверено номеров телефонной книги: \${candidatePhones.size}. Telegram не вернул совпадений по этим номерам. Даты рождения не найдены.")
+                        onResult(emptyList(), "Проверено номеров телефонной книги: ${candidatePhones.size}. Telegram не вернул совпадений по этим номерам. Даты рождения не найдены.")
                         return@send
                     }
-                    onProgress(8, "Telegram сопоставил \${ids.size} пользователей по номерам. Запрашиваем даты рождения…")
+                    onProgress(8, "Telegram сопоставил ${ids.size} пользователей по номерам. Запрашиваем даты рождения…")
                     val lock = Any()
                     val maxInFlight = 3
                     var nextIndex = 0
@@ -313,8 +313,8 @@ class TelegramManager(private val context: Context) {
                         val ready = synchronized(lock) { pauseRequested.get() && inFlight == 0 }
                         if (ready && pauseReported.compareAndSet(false, true)) {
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98),
-                                "Пауза: проверено $completed из \${ids.size}. Можно перенести найденные даты или продолжить.")
-                            onPaused(currentFound(), "Сканирование приостановлено. Найдено дат: \${currentFound().size}.")
+                                "Пауза: проверено $completed из ${ids.size}. Можно перенести найденные даты или продолжить.")
+                            onPaused(currentFound(), "Сканирование приостановлено. Найдено дат: ${currentFound().size}.")
                         }
                         return ready
                     }
@@ -325,12 +325,12 @@ class TelegramManager(private val context: Context) {
                         val result = currentFound()
                         if (rateLimited) {
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Пауза: Telegram ограничил частоту запросов.")
-                            onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из \${ids.size}. Найдено дат: \${result.size}.")
+                            onResult(result, "Telegram временно ограничил частоту запросов. Проверено $completed из ${ids.size}. Найдено дат: ${result.size}.")
                         } else {
                             if (!hadErrors.get()) saveCheckedPhoneKeys(candidatePhones)
                             onProgress(100, "Сканирование завершено.")
                             val savedMessage = if (hadErrors.get()) "Из-за ошибок Telegram номера не отмечены как полностью проверенные. " else "Проверка номеров завершена. "
-                            onResult(result, savedMessage + "Номеров телефонной книги: \${candidatePhones.size}. Совпадений Telegram: \${ids.size}. Найдено доступных дат рождения: \${result.size}.")
+                            onResult(result, savedMessage + "Номеров телефонной книги: ${candidatePhones.size}. Совпадений Telegram: ${ids.size}. Найдено доступных дат рождения: ${result.size}.")
                         }
                     }
                     lateinit var scheduleMore: () -> Unit
@@ -347,7 +347,7 @@ class TelegramManager(private val context: Context) {
                         val progressMessage = if (pauseRequested.get()) {
                             "Завершаем текущие запросы Telegram: осталось $pendingCount…"
                         } else {
-                            "Проверено $completed из \${ids.size} пользователей Telegram…"
+                            "Проверено $completed из ${ids.size} пользователей Telegram…"
                         }
                         onProgress(percent, progressMessage)
                         if (shouldFinish) finishScan() else if (!reportPausedIfReady()) scheduleMore()
@@ -358,7 +358,7 @@ class TelegramManager(private val context: Context) {
                             synchronized(lock) { rateLimited = true }
                             onProgress((8 + (completed.toFloat() / ids.size.toFloat() * 90f).toInt()).coerceIn(8, 98), "Telegram попросил снизить частоту запросов…")
                         } else {
-                            Log.w(TAG, "Telegram user lookup failed: \${error.code} \${error.message}")
+                            Log.w(TAG, "Telegram user lookup failed: ${error.code} ${error.message}")
                         }
                     }
                     scheduleMore = {
