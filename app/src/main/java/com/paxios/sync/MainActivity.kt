@@ -336,13 +336,17 @@ class MainActivity : ComponentActivity() {
             .mapNotNull { birthday -> normalizePhone(birthday.phone).takeIf { it.isNotBlank() } }
             .toSet()
         val contactIdsByPhone = mutableMapOf<String, MutableSet<Long>>()
+        val contactIdsBySuffix = mutableMapOf<String, MutableSet<Long>>()
         if (wantedPhones.isNotEmpty()) {
             contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
                 null, null, null)?.use { cursor ->
                 while (cursor.moveToNext()) {
+                    val contactId = cursor.getLong(0)
                     val key = normalizePhone(cursor.getString(1).orEmpty())
-                    if (key in wantedPhones) contactIdsByPhone.getOrPut(key) { linkedSetOf() }.add(cursor.getLong(0))
+                    if (key in wantedPhones) contactIdsByPhone.getOrPut(key) { linkedSetOf() }.add(contactId)
+                    val suffix = phoneSuffix7(cursor.getString(1).orEmpty())
+                    if (suffix.isNotBlank()) contactIdsBySuffix.getOrPut(suffix) { linkedSetOf() }.add(contactId)
                 }
             }
         }
@@ -403,7 +407,9 @@ class MainActivity : ComponentActivity() {
         }
         return entries.mapNotNull { item ->
             val contactSet = if (item.phone.isNotBlank()) {
-                contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
+                val exact = contactIdsByPhone[normalizePhone(item.phone)].orEmpty()
+                if (exact.isNotEmpty()) exact
+                else contactIdsBySuffix[phoneSuffix7(item.phone)].orEmpty()
             } else contactIdsByName[normalize(item.name)].orEmpty()
             rawFor(contactSet)?.let { birthdayIdentity(item) to it }
         }.toMap()
@@ -517,11 +523,22 @@ class MainActivity : ComponentActivity() {
             .thenByDescending { it.local }).firstOrNull()?.id
     }
 
-    private fun normalizePhone(value: String): String = try {
+    private fun normalizePhone(value: String): String {
         val util = com.google.i18n.phonenumbers.PhoneNumberUtil.getInstance()
-        val number = util.parse(value, Locale.getDefault().country.ifBlank { "RU" })
-        if (util.isValidNumber(number)) util.format(number, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164) else ""
-    } catch (_: Exception) { "" }
+        val regions = listOf(Locale.getDefault().country, "RU", "KZ", "BY", "UA").filter { it.isNotBlank() }.distinct()
+        for (region in regions) {
+            try {
+                val number = util.parse(value, region)
+                if (util.isValidNumber(number)) return util.format(number, com.google.i18n.phonenumbers.PhoneNumberUtil.PhoneNumberFormat.E164)
+            } catch (_: Exception) { }
+        }
+        return ""
+    }
+
+    private fun phoneSuffix7(value: String): String {
+        val digits = value.filter { it.isDigit() }
+        return if (digits.length >= 7) digits.takeLast(7) else ""
+    }
 
     private fun replaceContactBirthday(birthday: Birthday): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
