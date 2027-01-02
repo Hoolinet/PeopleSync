@@ -3,7 +3,7 @@ name: Сборка People Sync APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main", "fix/phone-normalization-contact-matching" ]
+    branches: [ "main", "fix/phone-normalization-contact-matching", "fix/stable508-phone-sync" ]
 
 permissions:
   contents: read
